@@ -163,6 +163,43 @@ async def test_future_recurring_occurrence_starts_unpaid_and_pay_confirms_it(cli
 
 
 @pytest.mark.asyncio
+async def test_recurring_occurrence_in_the_current_month_stays_pending_until_paid(client):
+    """Salário/aluguel do mês corrente cujo dia já passou NÃO chega "pago":
+    ninguém confirmou. Só mês encerrado é estimado como pago; o corrente e os
+    futuros esperam o "Pagar" (antes vinham pagos, com seta de desfazer)."""
+    session = await register_and_login(client)
+    headers = session["headers"]
+    now = datetime.now(timezone.utc)
+    first_of_month = now.replace(day=1, hour=12, minute=0, second=0, microsecond=0)
+    # Série ancorada dois meses atrás, dia 1: a ocorrência do mês corrente cai
+    # no dia 1 — sempre dentro do mês, sem o problema de dia 29/30/31.
+    anchor = (first_of_month - timedelta(days=40)).replace(day=1)
+
+    created = await client.post(
+        "/finance/transactions",
+        json={
+            "transaction_type": "expense", "amount": 1500, "description": "Aluguel",
+            "transaction_date": _iso(anchor), "recurrence_rule": "FREQ=MONTHLY",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201
+
+    listing = await client.get(
+        "/finance/transactions",
+        params={"date_from": _iso(first_of_month - timedelta(hours=1)), "date_to": _iso(first_of_month + timedelta(hours=1)), "per_page": 100},
+        headers=headers,
+    )
+    occurrence = next(i for i in listing.json()["items"] if i["is_virtual"])
+    assert occurrence["is_paid"] is False
+    assert occurrence["paid_at"] is None
+
+    confirmed = await client.post(f"/finance/transactions/{occurrence['id']}/pay", headers=headers)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["is_paid"] is True
+
+
+@pytest.mark.asyncio
 async def test_past_recurring_occurrence_defaults_to_paid_without_materializing(client):
     """Uma ocorrência recorrente já vencida (salário do mês passado) chega
     marcada como paga por estimativa — sem virar linha própria só de olhar

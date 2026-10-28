@@ -28,7 +28,8 @@ from src.finance.budget_models import FinanceBudget
 from src.finance.goal_models import FinanceGoal, FinanceGoalContribution
 from src.shared.exceptions import NotFoundError, ConflictError, ValidationError
 from src.shared.fx import get_fx_rates_to_brl
-from src.shared.holder_filter import holder_condition
+from src.cards.models import CardInvoice, CreditCard, InvoiceItem
+from src.shared.holder_filter import holder_condition, holder_matches
 
 logger = logging.getLogger(__name__)
 
@@ -251,17 +252,17 @@ def _txn_to_dict(
 ) -> dict:
     due = virtual_due_date if virtual_date else txn.due_date
     if virtual_date:
-        # Ocorrência virtual não é uma linha real ainda — "pago" aqui é uma
-        # estimativa (o mesmo critério de create_transaction: só chega
-        # marcada se o vencimento já passou), não uma confirmação de
-        # verdade. O usuário sempre pode corrigir com o check/"Pagar" na
-        # tabela, o que materializa a ocorrência na hora.
-        # Compara por DIA: com o horário, uma conta recorrente que vence hoje
-        # às 12:00 virava "paga" à tarde e sumia do inbox no próprio dia do
-        # vencimento — justamente quando o "Vence hoje" mais importa.
+        # Ocorrência virtual não é uma linha real ainda: ninguém a confirmou.
+        # Só os meses JÁ ENCERRADOS entram como pagos por estimativa (o
+        # histórico não vira uma fileira de "pendente" para sempre, e a Central
+        # de Ações não lista um ano de contas antigas). O mês corrente e os
+        # futuros ficam pendentes até o "Pagar" — é a confirmação que move o
+        # valor de "previsto" para "executado". Antes, qualquer ocorrência
+        # cujo vencimento já tinha passado, mesmo dentro do mês corrente,
+        # chegava "paga" sem ninguém ter pago, com seta de desfazer.
         now = datetime.now(timezone.utc)
         due_aware = due if due.tzinfo else due.replace(tzinfo=timezone.utc)
-        is_paid = due_aware.date() < now.date()
+        is_paid = (due_aware.year, due_aware.month) < (now.year, now.month)
         paid_at = None
     else:
         is_paid = txn.is_paid
@@ -382,10 +383,24 @@ async def list_transactions(
         holder_accounts = select(BankAccount.id).where(
             BankAccount.user_id == user_id, holder_condition(holder)
         )
+        # A despesa que veio de uma fatura de cartão não tem conta bancária —
+        # pertence ao titular do CARTÃO. Sem isto, qualquer filtro de titular
+        # (inclusive "Eu") escondia todo o gasto de cartão.
+        holder_card_txns = (
+            select(InvoiceItem.financial_transaction_id)
+            .join(CardInvoice, InvoiceItem.invoice_id == CardInvoice.id)
+            .join(CreditCard, CardInvoice.card_id == CreditCard.id)
+            .where(
+                CreditCard.user_id == user_id,
+                holder_matches(CreditCard.holder, holder),
+                InvoiceItem.financial_transaction_id.is_not(None),
+            )
+        )
         query = query.where(
             or_(
                 FinancialTransaction.bank_account_id.in_(holder_accounts),
                 FinancialTransaction.to_bank_account_id.in_(holder_accounts),
+                FinancialTransaction.id.in_(holder_card_txns),
             )
         )
     if transaction_type:

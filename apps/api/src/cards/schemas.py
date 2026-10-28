@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from src.shared.schema_base import AppModel as BaseModel
 
@@ -16,6 +16,12 @@ class CardCreate(BaseModel):
     credit_limit: Optional[Decimal] = Field(None, gt=0)
     closing_day: Optional[int] = Field(None, ge=1, le=31)
     due_day: Optional[int] = Field(None, ge=1, le=31)
+    holder: Optional[str] = Field(None, max_length=80)
+
+    @field_validator("holder")
+    @classmethod
+    def _blank_holder_is_none(cls, v: Optional[str]) -> Optional[str]:
+        return (v or "").strip() or None
 
 
 class CardUpdate(BaseModel):
@@ -25,7 +31,15 @@ class CardUpdate(BaseModel):
     credit_limit: Optional[Decimal] = Field(None, gt=0)
     closing_day: Optional[int] = Field(None, ge=1, le=31)
     due_day: Optional[int] = Field(None, ge=1, le=31)
+    # Presente com null = voltar para "sem titular" (o router só repassa o que
+    # veio no corpo, via exclude_unset).
+    holder: Optional[str] = Field(None, max_length=80)
     is_active: Optional[bool] = None
+
+    @field_validator("holder")
+    @classmethod
+    def _blank_holder_is_none(cls, v: Optional[str]) -> Optional[str]:
+        return (v or "").strip() or None
 
 
 class CardResponse(BaseModel):
@@ -36,6 +50,7 @@ class CardResponse(BaseModel):
     credit_limit: Optional[Decimal]
     closing_day: Optional[int]
     due_day: Optional[int]
+    holder: Optional[str] = None
     is_active: bool
 
     model_config = {"from_attributes": True}

@@ -16,10 +16,15 @@ from src.finance.account_models import BankAccount
 NO_HOLDER = "__sem_titular__"
 
 
-def holder_condition(holder: str) -> ColumnElement:
-    """Condição SQL para o valor de `holder` recebido — trata o sentinelo
-    como "titular não definido" (`IS NULL`), e qualquer outro valor como
-    igualdade normal."""
+def holder_matches(column, holder: str) -> ColumnElement:
+    """Condição SQL de `column` (a coluna `holder` de qualquer tabela) para o
+    valor recebido — trata o sentinelo como "titular não definido"
+    (`IS NULL`), e qualquer outro valor como igualdade normal."""
     if holder == NO_HOLDER:
-        return BankAccount.holder.is_(None)
-    return BankAccount.holder == holder
+        return column.is_(None)
+    return column == holder
+
+
+def holder_condition(holder: str) -> ColumnElement:
+    """Mesma condição, para a coluna de titular de `bank_accounts`."""
+    return holder_matches(BankAccount.holder, holder)

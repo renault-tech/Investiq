@@ -53,7 +53,9 @@ async def create_card(user_id: uuid.UUID, data: dict, db: AsyncSession) -> Credi
 async def update_card(card_id: uuid.UUID, user_id: uuid.UUID, updates: dict, db: AsyncSession) -> CreditCard:
     card = await get_card(card_id, user_id, db)
     for field, value in updates.items():
-        if value is not None:
+        # None normalmente significa "não mexer"; o titular é a exceção — é
+        # como se volta para "sem titular" (o router só repassa o que veio).
+        if value is not None or field == "holder":
             setattr(card, field, value)
     await db.commit()
     await db.refresh(card)

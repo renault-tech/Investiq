@@ -271,3 +271,60 @@ async def test_invoice_analytics_of_another_user_is_not_found(client):
 
     res = await client.get(f"/cards/invoices/{invoice_id}/analytics", headers=b["headers"])
     assert res.status_code == 404
+
+
+async def _confirmed_invoice(client, headers, card_id, month: str):
+    files = {"file": ("fatura.csv", b"data;descricao;valor\n10/06;MERCADO SILVA;152.30\n", "text/csv")}
+    upload = await client.post(
+        f"/cards/{card_id}/invoices", data={"reference_month": month}, files=files, headers=headers
+    )
+    assert upload.status_code == 201, upload.text
+    confirm = await client.post(f"/cards/invoices/{upload.json()['id']}/confirm", headers=headers)
+    assert confirm.status_code == 200, confirm.text
+
+
+@pytest.mark.asyncio
+async def test_card_holder_can_be_set_changed_and_cleared(client):
+    session = await register_and_login(client)
+    headers = session["headers"]
+    created = await client.post("/cards", json={"name": "Itaú", "holder": "  Mãe "}, headers=headers)
+    assert created.status_code == 201, created.text
+    card = created.json()
+    assert card["holder"] == "Mãe"  # espaços das pontas não viram titular diferente
+
+    # Editar outro campo não mexe no titular (o PATCH só repassa o que veio).
+    renamed = await client.patch(f"/cards/{card['id']}", json={"name": "Itaú Click"}, headers=headers)
+    assert renamed.json()["holder"] == "Mãe"
+
+    cleared = await client.patch(f"/cards/{card['id']}", json={"holder": None}, headers=headers)
+    assert cleared.status_code == 200
+    assert cleared.json()["holder"] is None
+
+
+@pytest.mark.asyncio
+async def test_holder_filter_follows_the_card_owner_not_just_bank_accounts(client):
+    """O bug: filtrando por "Mãe", o cartão do outro titular continuava na
+    tela e o gasto de fatura (que não tem conta bancária) sumia do filtro de
+    qualquer titular. A despesa da fatura segue o titular do CARTÃO."""
+    session = await register_and_login(client)
+    headers = session["headers"]
+    mae = (await client.post("/cards", json={"name": "Itaú Mãe", "holder": "Mãe"}, headers=headers)).json()["id"]
+    meu = (await client.post("/cards", json={"name": "Nubank"}, headers=headers)).json()["id"]
+    await _confirmed_invoice(client, headers, mae, "2026-06-01")
+    await _confirmed_invoice(client, headers, meu, "2026-06-01")
+
+    async def descriptions(**params):
+        res = await client.get("/finance/transactions", params={"per_page": 50, **params}, headers=headers)
+        assert res.status_code == 200, res.text
+        return [i["description"] for i in res.json()["items"]]
+
+    mae_only = await descriptions(holder="Mãe")
+    assert mae_only and all(d.startswith("[Itaú Mãe]") for d in mae_only)
+
+    # "Eu" (sentinela): só o cartão sem titular.
+    eu_only = await descriptions(holder="__sem_titular__")
+    assert eu_only and all(d.startswith("[Nubank]") for d in eu_only)
+
+    # Sem filtro: os dois.
+    todos = await descriptions()
+    assert any(d.startswith("[Itaú Mãe]") for d in todos) and any(d.startswith("[Nubank]") for d in todos)
