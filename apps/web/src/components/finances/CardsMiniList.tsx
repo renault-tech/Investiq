@@ -7,14 +7,17 @@ import { formatBRLExact } from "@/components/charts/chartTheme";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useMask } from "@/hooks/useMask";
 import { CATEGORICAL } from "@/components/charts/chartTheme";
+import { matchesHolder } from "@/lib/holders";
 
 /** Mesma fonte de dados do card de cartões visuais (Lote 9,
  * `useLatestInvoices`) — aqui como lista compacta dentro de Finanças, uma
  * barra de limite por cartão, no lugar do agregado único que "Fatura
  * atual" já mostra na Visão Geral. */
-export function CardsMiniList() {
+export function CardsMiniList({ holder = "" }: { holder?: string }) {
   const { data: cards = [], isLoading } = useCards();
-  const activeCards = cards.filter((c) => c.is_active);
+  // Só os cartões do titular escolhido no topo — antes aparecia o cartão da
+  // outra pessoa mesmo filtrando por "Mãe".
+  const activeCards = cards.filter((c) => c.is_active && matchesHolder(c.holder, holder));
   const latestInvoiceByCard = useLatestInvoices(activeCards.map((c) => c.id));
   const mask = useMask();
 

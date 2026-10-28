@@ -68,12 +68,15 @@ function Row({
   color,
   scale,
   mask,
+  gapNote,
 }: {
   label: string;
   bucket: Bucket;
   color: string;
   scale: number;
   mask: (text: string) => string;
+  /** Explica o trecho vazio da barra (a diferença para a maior das duas). */
+  gapNote?: { label: string; value: number; title: string };
 }) {
   const total = bucket.executado + bucket.previsto;
   const pct = total > 0 ? (bucket.executado / total) * 100 : 0;
@@ -91,11 +94,18 @@ function Row({
         <span className="flex items-center gap-1">
           <CheckCircle2 size={10} /> {formatPercent(pct, 0)} executado
         </span>
-        {bucket.previsto > 0 && (
-          <span className="flex items-center gap-1">
-            <CircleDashed size={10} /> falta {mask(formatBRLExact(bucket.previsto))}
-          </span>
-        )}
+        <span className="flex items-center gap-2.5">
+          {bucket.previsto > 0 && (
+            <span className="flex items-center gap-1">
+              <CircleDashed size={10} /> falta {mask(formatBRLExact(bucket.previsto))}
+            </span>
+          )}
+          {gapNote && gapNote.value > 0 && (
+            <span title={gapNote.title} className="cursor-help underline decoration-dotted underline-offset-2">
+              {gapNote.label} {mask(formatBRLExact(gapNote.value))}
+            </span>
+          )}
+        </span>
       </div>
     </div>
   );
@@ -158,10 +168,39 @@ export function PlannedVsActual({
 
   const nothingPlanned = income.previsto === 0 && expense.previsto === 0;
 
+  // As duas barras usam a MESMA régua (a maior das duas). O trecho vazio da
+  // menor não é "o que falta executar": é a diferença entre receitas e
+  // despesas do mês — o saldo (ou o rombo, se as despesas passam das receitas).
+  const incomeTotal = income.executado + income.previsto;
+  const expenseTotal = expense.executado + expense.previsto;
+  const balance = incomeTotal - expenseTotal;
+
   return (
     <div className="space-y-4">
-      <Row label="Receitas" bucket={income} color="var(--accent)" scale={scale} mask={mask} />
-      <Row label="Despesas" bucket={expense} color="var(--danger)" scale={scale} mask={mask} />
+      <Row
+        label="Receitas"
+        bucket={income}
+        color="var(--accent)"
+        scale={scale}
+        mask={mask}
+        gapNote={{
+          label: "despesas acima",
+          value: -balance,
+          title: "As despesas do mês passam das receitas por este valor — o trecho vazio da barra de receitas.",
+        }}
+      />
+      <Row
+        label="Despesas"
+        bucket={expense}
+        color="var(--danger)"
+        scale={scale}
+        mask={mask}
+        gapNote={{
+          label: "sobra",
+          value: balance,
+          title: "O trecho vazio da barra é a diferença para as receitas: o saldo do mês (receitas − despesas).",
+        }}
+      />
 
       {byCategory.length > 0 && (
         <div className="border-t border-[var(--border)] pt-3.5 space-y-2.5">
@@ -199,6 +238,7 @@ export function PlannedVsActual({
         {nothingPlanned
           ? "Tudo neste mês já foi pago — nada em aberto. Lançamentos com vencimento futuro aparecem aqui como previsto."
           : "Barra cheia é o que já foi pago; a parte hachurada ainda está em aberto no mês."}
+        {" "}As duas barras usam a mesma régua: o trecho vazio da menor é a diferença entre receitas e despesas (o saldo do mês).
       </p>
     </div>
   );

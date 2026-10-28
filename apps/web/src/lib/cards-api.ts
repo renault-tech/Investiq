@@ -9,6 +9,8 @@ export interface CreditCard {
   credit_limit: number | null;
   closing_day: number | null;
   due_day: number | null;
+  /** Titular do cartão — mesmo rótulo livre de contas e carteiras (null = "Eu"). */
+  holder: string | null;
   is_active: boolean;
 }
 
@@ -50,6 +52,8 @@ export interface CardInput {
   credit_limit?: number;
   closing_day?: number;
   due_day?: number;
+  /** null limpa o titular (volta para "Eu"); omitido não mexe. */
+  holder?: string | null;
 }
 
 export async function listCards(): Promise<CreditCard[]> {

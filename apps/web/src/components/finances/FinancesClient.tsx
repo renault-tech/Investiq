@@ -299,7 +299,7 @@ export function FinancesClient() {
 
         {visible("cards") && (
         <DashboardCard {...cardProps("cards", 0.36)}>
-          <CardsMiniList />
+          <CardsMiniList holder={holder} />
         </DashboardCard>
         )}
       </div>

@@ -257,9 +257,7 @@ export function TransactionsTable({
                 <tr
                   key={txn.id}
                   onClick={onRowClick ? () => onRowClick(txn) : undefined}
-                  className={`border-b border-[var(--border)] hover:bg-[var(--surface-2)] ${
-                    txn.is_virtual ? "opacity-60" : ""
-                  } ${onRowClick ? "cursor-pointer" : ""} ${selectedId === txn.id ? "bg-[var(--surface-2)]" : ""}`}
+                  className={`border-b border-[var(--border)] hover:bg-[var(--surface-2)] ${onRowClick ? "cursor-pointer" : ""} ${selectedId === txn.id ? "bg-[var(--surface-2)]" : ""}`}
                 >
                   {bulkEnabled && (
                     <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
@@ -311,6 +309,17 @@ export function TransactionsTable({
                       {txn.is_recurring && (
                         <span title={txn.is_virtual ? "Ocorrência projetada" : "Recorrente"}>
                           <Repeat size={12} className="text-[var(--text-muted)]" />
+                        </span>
+                      )}
+                      {/* Projetada e ainda não confirmada: a linha fica normal
+                          (o "Pagar" ao lado está ativo) — o selo é o único sinal
+                          de que ainda não conta como executada. */}
+                      {txn.is_virtual && !txn.is_paid && (
+                        <span
+                          title="Previsto pela recorrência — clique em Pagar para confirmar (ou edite se o valor for diferente)"
+                          className="text-[10px] px-1.5 py-px rounded bg-[var(--surface-2)] text-[var(--text-muted)]"
+                        >
+                          Previsto
                         </span>
                       )}
                       {isTransfer && (
@@ -368,7 +377,11 @@ export function TransactionsTable({
                         className="inline-flex items-center gap-1 px-1.5 py-1 mr-1 text-[11px] font-medium rounded-md"
                         style={{ color: "var(--accent)", background: "var(--glow)" }}
                         aria-label={`Marcar ${txn.description ?? "transação"} como paga`}
-                        title={txn.is_virtual ? "Confirma esta ocorrência (materializa a linha)" : undefined}
+                        title={
+                          txn.is_virtual
+                            ? "Confirma esta ocorrência: passa a contar como executada (se o valor for outro, edite antes)"
+                            : "Marcar como pago: passa a contar como executado"
+                        }
                       >
                         <CircleDollarSign size={13} /> Pagar
                       </button>
@@ -378,7 +391,11 @@ export function TransactionsTable({
                         onClick={(e) => { e.stopPropagation(); onUnpay(txn); }}
                         className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                         aria-label={`Desfazer confirmação de ${txn.description ?? "transação"}`}
-                        title="Desfazer confirmação"
+                        title={
+                          txn.is_virtual
+                            ? "Mês já encerrado: contado como pago por estimativa. Clique para marcar como não pago"
+                            : "Desfazer confirmação (volta a ficar pendente)"
+                        }
                       >
                         <RotateCcw size={13} />
                       </button>

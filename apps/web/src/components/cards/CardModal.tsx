@@ -4,6 +4,8 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { useCreateCard, useUpdateCard } from "@/hooks/useCards";
 import { CreditCard } from "@/lib/cards-api";
+import { useCards } from "@/hooks/useCards";
+import { useAccounts } from "@/hooks/useAccounts";
 import { parseBRNumber } from "@/lib/number-format";
 
 interface CardModalProps {
@@ -20,6 +22,14 @@ export function CardModal({ card, onClose }: CardModalProps) {
   const [creditLimit, setCreditLimit] = useState(card?.credit_limit != null ? String(card.credit_limit) : "");
   const [closingDay, setClosingDay] = useState(card?.closing_day != null ? String(card.closing_day) : "");
   const [dueDay, setDueDay] = useState(card?.due_day != null ? String(card.due_day) : "");
+  const [holder, setHolder] = useState(card?.holder ?? "");
+  // Sugestões: os titulares que já existem em contas e cartões — digitar
+  // "Mãe" de novo com outra grafia criaria um titular separado.
+  const { data: cards = [] } = useCards();
+  const { data: accounts = [] } = useAccounts();
+  const knownHolders = Array.from(
+    new Set([...accounts.map((a) => a.holder), ...cards.map((c) => c.holder)].filter((h): h is string => !!h))
+  ).sort();
   const createMutation = useCreateCard();
   const updateMutation = useUpdateCard();
   const saving = createMutation.isPending || updateMutation.isPending;
@@ -34,6 +44,9 @@ export function CardModal({ card, onClose }: CardModalProps) {
       credit_limit: parseBRNumber(creditLimit) ?? undefined,
       closing_day: closingDay ? Number(closingDay) : undefined,
       due_day: dueDay ? Number(dueDay) : undefined,
+      // Vazio = "Eu". Ao editar vai como null para limpar um titular antigo;
+      // ao criar, omitido (o padrão já é sem titular).
+      holder: holder.trim() ? holder.trim() : isEditing ? null : undefined,
     };
     if (isEditing && card) {
       await updateMutation.mutateAsync({ id: card.id, input });
@@ -96,6 +109,24 @@ export function CardModal({ card, onClose }: CardModalProps) {
               <label htmlFor="card-due" className="block text-xs text-[var(--text-secondary)] mb-1">Dia vencimento</label>
               <input id="card-due" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, "").slice(0, 2))} inputMode="numeric" className={`${inputClass} font-mono`} />
             </div>
+          </div>
+          <div>
+            <label htmlFor="card-holder" className="block text-xs text-[var(--text-secondary)] mb-1">Titular</label>
+            <input
+              id="card-holder"
+              value={holder}
+              onChange={(e) => setHolder(e.target.value)}
+              list="card-holders"
+              maxLength={80}
+              placeholder="Eu, Minha mãe…"
+              className={inputClass}
+            />
+            <datalist id="card-holders">
+              {knownHolders.map((h) => <option key={h} value={h} />)}
+            </datalist>
+            <p className="text-[10.5px] text-[var(--text-muted)] mt-1">
+              O mesmo titular das contas: ao filtrar por ele, só os cartões dele (e as despesas deles) aparecem.
+            </p>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]">

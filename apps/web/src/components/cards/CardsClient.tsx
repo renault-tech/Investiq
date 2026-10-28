@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CreditCard as CreditCardIcon, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import {
   useCards,
@@ -14,6 +14,7 @@ import {
 } from "@/hooks/useCards";
 import { useCategories, useTransactions } from "@/hooks/useFinance";
 import { CardInvoice, CreditCard } from "@/lib/cards-api";
+import { buildHolderOptions, matchesHolder } from "@/lib/holders";
 import { formatBRL, formatBRLExact, formatBRLCompact } from "@/components/charts/chartTheme";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
@@ -148,14 +149,26 @@ export function CardsClient() {
   const mask = useMask();
 
   const { data: cards = [], isLoading: cardsLoading } = useCards();
-  const selectedCardId = activeCardId ?? cards[0]?.id ?? null;
+  // Titular: mesmo filtro de Finanças/Visão Geral. Só aparece o seletor quando
+  // há mais de um titular entre os cartões.
+  const [holder, setHolder] = useState("");
+  const holderOptions = useMemo(() => buildHolderOptions(cards), [cards]);
+  useEffect(() => {
+    if (holder && !holderOptions.some((o) => o.value === holder)) setHolder("");
+  }, [holder, holderOptions]);
+  const holderCards = cards.filter((c) => matchesHolder(c.holder, holder));
+  // Cartão selecionado que saiu do filtro volta para o primeiro visível.
+  const selectedCardId =
+    (activeCardId && holderCards.some((c) => c.id === activeCardId) ? activeCardId : holderCards[0]?.id) ?? null;
   const { data: invoices = [] } = useInvoices(selectedCardId);
   const { data: invoiceDetail } = useInvoiceDetail(activeInvoiceId);
   const { data: categories = [] } = useCategories();
   const { from: monthFrom, to: monthTo } = currentMonthBounds();
-  const { data: monthTxns } = useTransactions({ date_from: monthFrom, date_to: monthTo, transaction_type: "expense", per_page: 200 });
+  const { data: monthTxns } = useTransactions({
+    date_from: monthFrom, date_to: monthTo, transaction_type: "expense", per_page: 200, holder: holder || undefined,
+  });
 
-  const activeCards = cards.filter((c) => c.is_active);
+  const activeCards = holderCards.filter((c) => c.is_active);
   const latestInvoiceByCard = useLatestInvoices(activeCards.map((c) => c.id));
   const invoicesSectionRef = useRef<HTMLDivElement>(null);
 
@@ -164,7 +177,7 @@ export function CardsClient() {
   const confirmMutation = useConfirmInvoice(selectedCardId);
   const deleteInvoiceMutation = useDeleteInvoice(selectedCardId);
 
-  const selectedCard = cards.find((c) => c.id === selectedCardId);
+  const selectedCard = holderCards.find((c) => c.id === selectedCardId);
   const billBars = invoices.slice().sort((a, b) => a.reference_month.localeCompare(b.reference_month)).slice(-8);
   const billMax = Math.max(1, ...billBars.map((b) => Number(b.total_amount ?? 0)));
   // "Maiores gastos" usa a fatura aberta, ou a mais recente do cartão quando
@@ -179,7 +192,21 @@ export function CardsClient() {
   return (
     <div className="p-[26px_30px_60px] flex flex-col gap-[18px]">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)]">Cartões</h2>
+        <div className="flex items-center gap-3">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Cartões</h2>
+          {holderOptions.length > 1 && (
+            <select
+              value={holder}
+              onChange={(e) => { setHolder(e.target.value); setActiveInvoiceId(null); }}
+              aria-label="Filtrar por titular"
+              className="px-2 py-1 text-xs border border-[var(--border)] rounded-lg bg-[var(--surface-2)] text-[var(--text-secondary)]"
+            >
+              {holderOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          )}
+        </div>
         <button
           onClick={() => setShowCardModal(true)}
           className="flex items-center gap-1.5 px-3.5 h-[34px] text-[12.5px] font-medium rounded-[11px]"
@@ -194,6 +221,8 @@ export function CardsClient() {
         <div className="h-[196px] rounded-[22px] bg-[var(--surface-2)] animate-pulse" />
       ) : cards.length === 0 ? (
         <EmptyState icon={CreditCardIcon} title="Nenhum cartão cadastrado." description="Cadastre um cartão para importar faturas com IA." />
+      ) : holderCards.length === 0 ? (
+        <EmptyState icon={CreditCardIcon} title="Nenhum cartão deste titular." description="Edite um cartão e defina o titular, ou cadastre um novo." />
       ) : (
         <div className="flex flex-wrap items-stretch gap-[18px]">
           {activeCards.map((card, i) => {

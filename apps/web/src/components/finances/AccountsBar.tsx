@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Landmark, Layers, Pencil, Plus, Wallet } from "lucide-react";
 import { useAccounts } from "@/hooks/useAccounts";
+import { useCards } from "@/hooks/useCards";
 import { useMask } from "@/hooks/useMask";
 import { useFinanceScopeStore } from "@/store/useFinanceScopeStore";
 import { formatBRLExact } from "@/components/charts/chartTheme";
@@ -100,7 +101,10 @@ export function AccountsBar({ holder, onHolderChange, bare = false, inline = fal
   const activeAccountId = useFinanceScopeStore((s) => s.activeAccountId);
   const setActiveAccountId = useFinanceScopeStore((s) => s.setActiveAccountId);
 
-  const holderOptions = useMemo(() => buildHolderOptions(accounts), [accounts]);
+  // Cartões também têm titular: quem só tem cartão no nome da mãe (sem conta
+  // dela) ainda precisa de "Mãe" no seletor.
+  const { data: cards = [] } = useCards();
+  const holderOptions = useMemo(() => buildHolderOptions(accounts, cards), [accounts, cards]);
 
   const visible = accounts.filter((a) => matchesHolder(a.holder, holder));
   const total = visible

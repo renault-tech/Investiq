@@ -154,7 +154,8 @@ export function OverviewClient() {
   // patrimônio consolidado da Visão Geral inteira. "Eu" (NO_HOLDER) entra
   // como opção própria quando há mistura de contas com e sem titular — do
   // contrário "Todos" e "Eu" seriam a mesma coisa e a opção some sozinha.
-  const holderOptions = useMemo(() => buildHolderOptions(accounts, portfolios), [accounts, portfolios]);
+  const { data: cards = [], isLoading: cardsLoading } = useCards();
+  const holderOptions = useMemo(() => buildHolderOptions(accounts, portfolios, cards), [accounts, portfolios, cards]);
   const [holder, setHolder] = useState("");
   // "Simples" esconde os detalhes que só interessam a quem já entende a
   // tela (quebra nacional/internacional, chips por carteira, rentabilidade)
@@ -217,7 +218,6 @@ export function OverviewClient() {
   });
   const performance = mergePerformanceSeries(performanceQueries.map((q) => q.data ?? []));
 
-  const { data: cards = [], isLoading: cardsLoading } = useCards();
   const { data: goals = [] } = useGoals();
   const { data: txPage } = useTransactions({ per_page: 8, page: 1, holder: holder || undefined });
   // Sem nenhuma conta cadastrada a coluna "conta" seria uma fileira de "—".
@@ -225,7 +225,9 @@ export function OverviewClient() {
   const { data: finSummary } = useFinanceSummary(currentMonth(), undefined, holder || undefined);
   const { data: analytics } = useAnalytics(6, undefined, holder || undefined);
 
-  const billCards = cards.filter((c) => c.is_active).slice(0, 3);
+  // Só os cartões do titular selecionado: a fatura da outra pessoa entrava no
+  // "Fatura atual" e era descontada do patrimônio líquido de quem filtrou.
+  const billCards = cards.filter((c) => c.is_active && matchesHolder(c.holder, holder)).slice(0, 3);
   const invoiceQueries = useQueries({
     queries: billCards.map((c) => ({
       queryKey: ["cards", c.id, "invoices"],
