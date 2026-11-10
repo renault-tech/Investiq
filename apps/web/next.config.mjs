@@ -34,8 +34,28 @@ const withPWA = withPWAInit({
   },
 });
 
+// Cabeçalhos de defesa em todas as páginas. O CSP fica só nas diretivas que
+// não dependem de nonce (o Next injeta scripts inline): ninguém emoldura o
+// app (clickjacking), <base>/<form> não podem ser redirecionados para fora
+// e plugins (<object>) ficam proibidos.
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  {
+    key: "Content-Security-Policy",
+    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  },
+];
+
 const nextConfig = {
   turbopack: {},
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   // "standalone" is only for self-hosting (apps/web/Dockerfile) — Vercel has
   // its own serverless build output format and expects the plain .next
   // build, not the standalone server bundle. process.env.VERCEL is set

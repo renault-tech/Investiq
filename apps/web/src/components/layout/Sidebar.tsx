@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useUIStore } from "@/store/useUIStore";
+import { IqInsight } from "./IqInsight";
 import { useUserStore } from "@/store/useUserStore";
 
 const NAV_ITEMS = [
@@ -181,27 +182,7 @@ export function Sidebar() {
       <div className="flex-1" />
 
       {/* IQ Insight */}
-      {!sidebarCollapsed && (
-        <div
-          className="rounded-[14px] p-[13px] mb-3"
-          style={{
-            border: "1px solid color-mix(in srgb,var(--accent-2) 22%,transparent)",
-            background:
-              "linear-gradient(165deg,color-mix(in srgb,var(--accent-2) 14%,transparent),color-mix(in srgb,var(--accent-2) 3%,transparent))",
-          }}
-        >
-          <div className="flex items-center gap-[7px] mb-2">
-            <span className="w-1.5 h-1.5 rounded-full animate-pulse-dot" style={{ background: "var(--accent-2)" }} />
-            <span className="text-[10.5px] tracking-[.12em] uppercase font-semibold" style={{ color: "var(--accent-2)" }}>
-              IQ Insight
-            </span>
-          </div>
-          <div className="text-[12.5px] leading-[1.5] text-[var(--text-secondary)]">
-            Acompanhe seus maiores gastos por categoria na tela de Finanças e receba sugestões conforme seus
-            lançamentos.
-          </div>
-        </div>
-      )}
+      {!sidebarCollapsed && <IqInsight />}
 
       {/* User footer */}
       <div

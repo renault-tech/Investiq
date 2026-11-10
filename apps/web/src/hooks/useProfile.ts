@@ -19,10 +19,10 @@ export function useChangePassword() {
   return useMutation({
     mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
       changePassword(currentPassword, newPassword),
-    onSuccess: () => toast.success("Senha alterada."),
+    onSuccess: () => toast.success("Senha alterada. Os outros dispositivos foram desconectados."),
     onError: (err: unknown) => {
       const status = (err as { response?: { status?: number } })?.response?.status;
-      toast.error(status === 401 ? "Senha atual incorreta." : "Falha ao alterar a senha.");
+      toast.error(status === 422 || status === 401 ? "Senha atual incorreta." : "Falha ao alterar a senha.");
     },
   });
 }

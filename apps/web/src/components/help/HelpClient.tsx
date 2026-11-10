@@ -10,7 +10,7 @@ import { useTour } from "@/components/tour/TourProvider";
 // de um número fixo (evita divergir do conteúdo real conforme ele cresce).
 const CATEGORIES = [
   { key: "investimentos", title: "Investimentos", Icon: LineChart, fg: "var(--accent)", bg: "color-mix(in srgb, var(--accent) 16%, transparent)", routes: ["/investments", "/investments/[ticker]", "/trader"], articleIds: [] as string[] },
-  { key: "financas", title: "Finanças", Icon: Receipt, fg: "var(--accent-2)", bg: "color-mix(in srgb, var(--accent-2) 16%, transparent)", routes: ["/finances", "/finances/planejamento", "/finances/analise", "/finances/importar", "/transactions"], articleIds: ["contas-a-pagar"] },
+  { key: "financas", title: "Finanças", Icon: Receipt, fg: "var(--accent-2)", bg: "color-mix(in srgb, var(--accent-2) 16%, transparent)", routes: ["/finances", "/finances/calendario", "/finances/planejamento", "/finances/analise", "/finances/importar", "/transactions"], articleIds: ["contas-a-pagar"] },
   { key: "cartoes", title: "Cartões", Icon: CreditCard, fg: "#2563EB", bg: "color-mix(in srgb, #2563EB 16%, transparent)", routes: ["/finances/cards"], articleIds: [] as string[] },
   { key: "config", title: "Configurações & IA", Icon: ShieldCheck, fg: "var(--warning)", bg: "color-mix(in srgb, var(--warning) 16%, transparent)", routes: ["/settings"], articleIds: ["gemini", "brapi"] },
 ];

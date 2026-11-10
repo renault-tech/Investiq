@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   BookOpen, LayoutDashboard, BarChart2, LineChart, CreditCard, ArrowLeftRight,
-  Target, FileText, Smartphone, Settings, TrendingUp, Sun, Moon, Search, Receipt,
+  Target, FileText, Smartphone, Settings, TrendingUp, Sun, Moon, Search, Receipt, CalendarDays,
 } from "lucide-react";
 import { useTour } from "@/components/tour/TourProvider";
 
@@ -18,6 +18,8 @@ const NAV_ITEMS = [
   { href: "/finances", label: "Finanças", icon: BarChart2 },
   { href: "/investments", label: "Investimentos", icon: LineChart },
   { href: "/trader", label: "Trader", icon: TrendingUp },
+  { href: "/finances/calendario", label: "Calendário de contas", icon: CalendarDays },
+  { href: "/finances/planejamento", label: "Planejamento", icon: TrendingUp },
   { href: "/finances/cards", label: "Cartões", icon: CreditCard },
   { href: "/transactions", label: "Transações", icon: ArrowLeftRight },
   { href: "/goals", label: "Metas", icon: Target },

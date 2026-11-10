@@ -86,6 +86,23 @@ export const TUTORIALS: Tutorial[] = [
     ],
   },
   {
+    route: "/finances/calendario",
+    label: "Calendário",
+    summary: "O mês em grade: cada conta e cada recebimento no dia em que vence.",
+    steps: [
+      {
+        title: "Calendário de contas",
+        body:
+          "Cada lançamento aparece no dia do vencimento — inclusive os recorrentes (salário, aluguel) e as parcelas. Verde é receita, vermelho é despesa; o que já foi pago fica apagado.",
+      },
+      {
+        title: "Pagar direto do dia",
+        body:
+          "Clique num dia para ver os lançamentos dele ao lado e confirmar com Pagar/Receber. O triângulo amarelo marca dia com conta vencida sem pagar.",
+      },
+    ],
+  },
+  {
     route: "/finances/planejamento",
     label: "Planejamento",
     summary: "Projeção de saldo dos próximos meses e as metas de poupança.",

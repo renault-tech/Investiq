@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, TrendingUp, Upload, Wallet } from "lucide-react";
+import { BarChart3, CalendarDays, TrendingUp, Upload, Wallet } from "lucide-react";
 
 const TABS = [
   { href: "/finances", label: "Visão geral", icon: Wallet },
+  { href: "/finances/calendario", label: "Calendário", icon: CalendarDays },
   { href: "/finances/planejamento", label: "Planejamento", icon: TrendingUp },
   { href: "/finances/analise", label: "Análise financeira", icon: BarChart3 },
   { href: "/finances/importar", label: "Importar", icon: Upload },
