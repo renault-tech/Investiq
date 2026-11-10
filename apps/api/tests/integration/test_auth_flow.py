@@ -113,7 +113,7 @@ async def test_change_password_requires_correct_current_password(client):
         "/auth/change-password", headers=headers,
         json={"current_password": "senhaErrada999", "new_password": "outraSenhaSegura456"},
     )
-    assert wrong.status_code == 401
+    assert wrong.status_code == 422
 
     ok = await client.post(
         "/auth/change-password", headers=headers,
@@ -125,3 +125,85 @@ async def test_change_password_requires_correct_current_password(client):
     assert old_login.status_code in (401, 400)
     new_login = await client.post("/auth/login", json={"email": email, "password": "outraSenhaSegura456"})
     assert new_login.status_code == 200
+
+
+async def _login(client, email, password):
+    res = await client.post("/auth/login", json={"email": email, "password": password})
+    assert res.status_code == 200, res.text
+    return res.json()["access_token"], res.cookies.get("refresh_token")
+
+
+@pytest.mark.asyncio
+async def test_change_password_signs_out_other_devices_but_keeps_this_one(client):
+    email, password = unique_email(), "senhaSegura123"
+    await client.post("/auth/register", json={"email": email, "password": password})
+    _, other_device = await _login(client, email, password)
+    access, this_device = await _login(client, email, password)
+
+    client.cookies.set("refresh_token", this_device)
+    changed = await client.post(
+        "/auth/change-password", headers={"Authorization": f"Bearer {access}"},
+        json={"current_password": password, "new_password": "outraSenhaSegura456"},
+    )
+    assert changed.status_code == 200
+
+    client.cookies.set("refresh_token", other_device)
+    assert (await client.post("/auth/refresh")).status_code == 401
+    client.cookies.set("refresh_token", this_device)
+    assert (await client.post("/auth/refresh")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_reusing_a_rotated_refresh_token_revokes_every_session(client, db_session):
+    """Cookie roubado: o token antigo reaparece depois de já ter sido girado.
+    Todas as sessões caem — inclusive a que estava com o token novo."""
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import update
+    from src.auth.models import RefreshToken
+    from src.auth.service import hash_token
+
+    email, password = unique_email(), "senhaSegura123"
+    await client.post("/auth/register", json={"email": email, "password": password})
+    _, stolen = await _login(client, email, password)
+
+    client.cookies.set("refresh_token", stolen)
+    rotated = await client.post("/auth/refresh")
+    assert rotated.status_code == 200
+    fresh = rotated.cookies.get("refresh_token")
+
+    # Reapresentar na hora é corrida entre abas: recusa, mas não derruba nada.
+    client.cookies.set("refresh_token", stolen)
+    assert (await client.post("/auth/refresh")).status_code == 401
+    client.cookies.set("refresh_token", fresh)
+    still_ok = await client.post("/auth/refresh")
+    assert still_ok.status_code == 200
+    fresh = still_ok.cookies.get("refresh_token")
+
+    # Passado o intervalo de tolerância, é reuso de verdade.
+    await db_session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.token_hash == hash_token(stolen))
+        .values(revoked_at=datetime.now(timezone.utc) - timedelta(minutes=5))
+    )
+    await db_session.commit()
+    client.cookies.set("refresh_token", stolen)
+    assert (await client.post("/auth/refresh")).status_code == 401
+    client.cookies.set("refresh_token", fresh)
+    assert (await client.post("/auth/refresh")).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_register_accepts_a_72_char_password_with_accents(client):
+    """72 caracteres acentuados passam de 72 bytes — o bcrypt 5 estourava (500)."""
+    email, password = unique_email(), "ção" * 24
+    res = await client.post("/auth/register", json={"email": email, "password": password})
+    assert res.status_code == 201, res.text
+    assert (await client.post("/auth/login", json={"email": email, "password": password})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_api_responses_carry_security_headers(client):
+    res = await client.get("/auth/me")
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["x-frame-options"] == "DENY"
+    assert res.headers["cache-control"] == "no-store"

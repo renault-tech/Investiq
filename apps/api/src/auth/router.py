@@ -21,7 +21,7 @@ from src.auth.schemas import (
 )
 from src.auth.dependencies import get_current_user
 from src.auth.models import User
-from src.shared.limiter import limiter
+from src.shared.limiter import limiter, client_ip
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -30,7 +30,8 @@ COOKIE_MAX_AGE = 30 * 24 * 3600  # 30 days
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
-async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("10/hour")
+async def register(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     user = await service.register_user(body.email, body.password, body.full_name, db)
     return UserResponse(
         id=str(user.id),
@@ -53,7 +54,7 @@ async def login(
     access_token, refresh_token = await service.login_user(
         body.email, body.password, db,
         user_agent=request.headers.get("user-agent"),
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_ip(request),
     )
     response.set_cookie(
         REFRESH_COOKIE,
@@ -67,6 +68,7 @@ async def login(
 
 
 @router.post("/refresh", response_model=TokenResponse)
+@limiter.limit("60/minute")
 async def refresh(
     request: Request,
     response: Response,
@@ -79,7 +81,7 @@ async def refresh(
     new_access, new_refresh = await service.refresh_access_token(
         refresh_token, db,
         user_agent=request.headers.get("user-agent"),
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_ip(request),
     )
     response.set_cookie(
         REFRESH_COOKIE,
@@ -118,7 +120,8 @@ async def forgot_password(
 
 
 @router.post("/reset-password")
-async def reset_password_endpoint(body: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("10/minute")
+async def reset_password_endpoint(request: Request, body: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
     await service.reset_password(body.token, body.new_password, db)
     return {"message": "Password reset successfully"}
 
@@ -149,12 +152,18 @@ async def update_me(
 
 
 @router.post("/change-password")
+@limiter.limit("10/minute")
 async def change_password(
+    request: Request,
     body: ChangePasswordRequest,
     current_user: User = Depends(get_current_user),
+    refresh_token: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
     db: AsyncSession = Depends(get_db),
 ):
-    await service.change_password(current_user.id, body.current_password, body.new_password, db)
+    await service.change_password(
+        current_user.id, body.current_password, body.new_password, db,
+        current_raw_refresh_token=refresh_token,
+    )
     return {"message": "Senha alterada com sucesso"}
 
 

@@ -146,12 +146,29 @@ async def list_accounts(user_id: uuid.UUID, db: AsyncSession, *, include_inactiv
     return [_account_to_dict(a, balances.get(a.id, a.opening_balance)) for a in accounts]
 
 
+async def _validate_linked_portfolio(
+    portfolio_id: Optional[uuid.UUID], user_id: uuid.UUID, db: AsyncSession
+) -> None:
+    """Um id vindo do cliente só vira FK se o recurso for do próprio usuário —
+    senão dá para apontar a conta para a carteira de outra pessoa."""
+    if portfolio_id is None:
+        return
+    from src.portfolio.models import Portfolio
+
+    owned = await db.execute(
+        select(Portfolio.id).where(Portfolio.id == portfolio_id, Portfolio.user_id == user_id)
+    )
+    if owned.scalar_one_or_none() is None:
+        raise NotFoundError("Carteira")
+
+
 async def create_account(user_id: uuid.UUID, data: dict, db: AsyncSession) -> dict:
     existing = await db.execute(
         select(BankAccount).where(BankAccount.user_id == user_id, BankAccount.name == data["name"])
     )
     if existing.scalar_one_or_none():
         raise ConflictError(f"Já existe uma conta chamada '{data['name']}'")
+    await _validate_linked_portfolio(data.get("portfolio_id"), user_id, db)
     account = BankAccount(user_id=user_id, **data)
     db.add(account)
     await db.commit()
@@ -161,6 +178,7 @@ async def create_account(user_id: uuid.UUID, data: dict, db: AsyncSession) -> di
 
 async def update_account(account_id: uuid.UUID, user_id: uuid.UUID, updates: dict, db: AsyncSession) -> dict:
     account = await _validate_account(account_id, user_id, db)
+    await _validate_linked_portfolio(updates.get("portfolio_id"), user_id, db)
     for field, value in updates.items():
         if value is not None:
             setattr(account, field, value)

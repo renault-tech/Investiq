@@ -25,14 +25,23 @@ logger = logging.getLogger(__name__)
 _DUMMY_HASH = bcrypt.hashpw(b"dummy-password-for-timing", bcrypt.gensalt()).decode("utf-8")
 
 
+def _bcrypt_bytes(password: str) -> bytes:
+    """bcrypt só enxerga os primeiros 72 BYTES. O limite do formulário é em
+    caracteres, e uma senha de 72 caracteres com acento passa de 72 bytes — o
+    bcrypt 5 responde com ValueError (erro 500 no cadastro) onde as versões
+    antigas truncavam em silêncio. Truncar aqui mantém os hashes já gravados
+    válidos e o comportamento igual nos dois sentidos (hash e verificação)."""
+    return password.encode('utf-8')[:72]
+
+
 def hash_password(password: str) -> str:
     salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password.encode('utf-8'), salt).decode('utf-8')
+    return bcrypt.hashpw(_bcrypt_bytes(password), salt).decode('utf-8')
 
 
 def verify_password(plain: str, hashed: str) -> bool:
     try:
-        return bcrypt.checkpw(plain.encode('utf-8'), hashed.encode('utf-8'))
+        return bcrypt.checkpw(_bcrypt_bytes(plain), hashed.encode('utf-8'))
     except Exception:
         return False
 
@@ -171,6 +180,7 @@ async def refresh_access_token(
     )
     rt = result.scalar_one_or_none()
     if not rt:
+        await _handle_possible_token_reuse(token_hash, db)
         raise UnauthorizedError("Invalid or expired refresh token")
 
     rt.revoked_at = datetime.now(timezone.utc)
@@ -192,6 +202,44 @@ async def refresh_access_token(
     db.add(new_rt)
     await db.commit()
     return new_access, new_raw_refresh
+
+
+# Duas abas renovando ao mesmo tempo mandam o MESMO token: a segunda chega
+# depois de a primeira já tê-lo girado. Isso é corrida legítima, não roubo —
+# só tratamos como reuso o que chega bem depois da rotação.
+_REUSE_GRACE = timedelta(seconds=60)
+
+
+async def _handle_possible_token_reuse(token_hash: str, db: AsyncSession) -> None:
+    """Refresh token já girado sendo apresentado de novo = alguém guardou uma
+    cópia (cookie roubado). Não dá para saber quem é o dono legítimo, então
+    todas as sessões do usuário caem e ele entra de novo com a senha."""
+    result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+    old = result.scalar_one_or_none()
+    if old is None or old.revoked_at is None:
+        return
+    now = datetime.now(timezone.utc)
+    revoked_at = old.revoked_at if old.revoked_at.tzinfo else old.revoked_at.replace(tzinfo=timezone.utc)
+    if now - revoked_at <= _REUSE_GRACE:
+        return
+    logger.warning("Refresh token reuse detected for user_id=%s — revoking all sessions", old.user_id)
+    await _revoke_all_sessions(old.user_id, db)
+    await db.commit()
+
+
+async def _revoke_all_sessions(
+    user_id: uuid.UUID, db: AsyncSession, keep_token_hash: str | None = None
+) -> int:
+    query = select(RefreshToken).where(
+        RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
+    )
+    if keep_token_hash:
+        query = query.where(RefreshToken.token_hash != keep_token_hash)
+    sessions = (await db.execute(query)).scalars().all()
+    now = datetime.now(timezone.utc)
+    for rt in sessions:
+        rt.revoked_at = now
+    return len(sessions)
 
 
 async def logout_user(raw_refresh_token: str | None, db: AsyncSession) -> None:
@@ -315,7 +363,19 @@ async def reset_password(raw_token: str, new_password: str, db: AsyncSession) ->
     if not user:
         raise ValidationError("User not found")
     user.hashed_password = hash_password(new_password)
-    prt.used_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    prt.used_at = now
+    # Quem redefine a senha normalmente o faz porque perdeu o controle da
+    # conta: toda sessão aberta cai, e outros links de redefinição ainda
+    # válidos (pedidos antes deste) deixam de servir.
+    await _revoke_all_sessions(user.id, db)
+    others = await db.execute(
+        select(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)
+        )
+    )
+    for other in others.scalars().all():
+        other.used_at = now
     await db.commit()
 
 
@@ -330,12 +390,21 @@ async def update_profile(user_id: uuid.UUID, full_name: str | None, db: AsyncSes
     return user
 
 
-async def change_password(user_id: uuid.UUID, current_password: str, new_password: str, db: AsyncSession) -> None:
+async def change_password(
+    user_id: uuid.UUID, current_password: str, new_password: str, db: AsyncSession,
+    current_raw_refresh_token: str | None = None,
+) -> None:
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if user is None:
         raise NotFoundError("User not found")
     if not user.hashed_password or not verify_password(current_password, user.hashed_password):
-        raise UnauthorizedError("Senha atual incorreta")
+        # 422, não 401: o front trata 401 como "sessão expirou" e tentaria
+        # renovar o token em vez de mostrar o erro no formulário.
+        raise ValidationError("Senha atual incorreta")
     user.hashed_password = hash_password(new_password)
+    # Os outros dispositivos saem (quem trocou a senha por suspeita de acesso
+    # indevido espera exatamente isso); este continua logado.
+    keep = hash_token(current_raw_refresh_token) if current_raw_refresh_token else None
+    await _revoke_all_sessions(user_id, db, keep_token_hash=keep)
     await db.commit()

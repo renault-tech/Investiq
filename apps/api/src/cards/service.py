@@ -218,6 +218,13 @@ async def update_invoice_item(
     item = result.scalar_one_or_none()
     if not item:
         raise NotFoundError("Item não encontrado")
+    if updates.get("category_id"):
+        # A categoria tem que ser do próprio usuário: sem a checagem dava para
+        # gravar o id da categoria de outra pessoa, e o nome dela aparecia nos
+        # lançamentos depois de confirmar a fatura.
+        from src.finance.service import _get_category
+
+        await _get_category(updates["category_id"], user_id, db)
     for field, value in updates.items():
         setattr(item, field, value)
     await db.commit()

@@ -4,6 +4,7 @@ import redis.asyncio as aioredis
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -52,7 +53,17 @@ async def lifespan(app: FastAPI):
         stop_scheduler()
 
 
-app = FastAPI(title="InvestIQ API", version="0.1.0", lifespan=lifespan)
+# A documentação interativa descreve a API inteira — útil em desenvolvimento,
+# mapa pronto para quem procura o que atacar em produção.
+_docs_enabled = not settings.is_https_deploy
+app = FastAPI(
+    title="InvestIQ API",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
+)
 
 # Rate limiting
 limiter.enabled = settings.RATE_LIMIT_ENABLED
@@ -74,6 +85,30 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         status_code=422,
         content={"detail": {"code": "validation.error", "message": message}},
     )
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Cabeçalhos de defesa em toda resposta da API.
+
+    A API só devolve JSON/arquivos — nada aqui deveria ser emoldurado,
+    "adivinhado" como outro tipo, ou guardado em cache compartilhado (as
+    respostas são dados financeiros de um usuário específico)."""
+    response = await call_next(request)
+    headers = response.headers
+    headers.setdefault("X-Content-Type-Options", "nosniff")
+    headers.setdefault("X-Frame-Options", "DENY")
+    headers.setdefault("Referrer-Policy", "no-referrer")
+    if not request.url.path.startswith(("/docs", "/redoc")):  # Swagger UI carrega scripts
+        headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    headers.setdefault("Cache-Control", "no-store")
+    if settings.is_https_deploy:
+        headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+    return response
+
+
+# GZip: listas de transações e séries históricas são JSON repetitivo — caem
+# para ~10-15% do tamanho, o que pesa mais que qualquer outra coisa no celular.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.add_middleware(
     CORSMiddleware,

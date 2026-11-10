@@ -8,6 +8,14 @@ from src.analysis.models import PortfolioAnalysis, AnalysisMessage
 from src.shared.exceptions import NotFoundError
 
 async def save_analysis(portfolio_id: uuid.UUID, user_id: uuid.UUID, raw_text: str, sections: Dict[str, str], provider: str, model: str, db: AsyncSession) -> Dict[str, Any]:
+    # A carteira tem que ser de quem está salvando.
+    from src.portfolio.models import Portfolio
+
+    owned = await db.execute(
+        select(Portfolio.id).where(Portfolio.id == portfolio_id, Portfolio.user_id == user_id)
+    )
+    if owned.scalar_one_or_none() is None:
+        raise NotFoundError("Portfolio")
     analysis = PortfolioAnalysis(
         portfolio_id=portfolio_id,
         user_id=user_id,

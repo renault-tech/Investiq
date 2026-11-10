@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     # Shared secret for POST /internal/jobs/run — see src/workers/router.py.
     CRON_SECRET: str = ""
+    # Ler x-real-ip/x-forwarded-for para identificar o cliente. Só ligue se o
+    # app estiver atrás de um proxy que SOBRESCREVE esses cabeçalhos (na
+    # Vercel isso já é detectado sozinho) — senão o cliente escolhe o próprio IP.
+    TRUST_PROXY_HEADERS: bool = False
 
     def get_jwt_private(self) -> str:
         return _decode_pem(self.JWT_PRIVATE_KEY)

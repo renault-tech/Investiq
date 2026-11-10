@@ -1,6 +1,9 @@
+import logging
 from datetime import datetime, timedelta, timezone
 from jose import jwt, JWTError
 from src.config import settings
+
+logger = logging.getLogger(__name__)
 
 ALGORITHM = "RS256"
 
@@ -27,8 +30,9 @@ def decode_access_token(token: str) -> dict:
     try:
         return jwt.decode(token, settings.get_jwt_public(), algorithms=[ALGORITHM])
     except JWTError as e:
-        print(f"JWTDecodeError: {e}")
-        raise ValueError(f"Invalid token: {e}")
+        # Token expirado é rotina (o front renova) — debug, não print em stdout.
+        logger.debug("JWT rejected: %s", e)
+        raise ValueError("Invalid token") from e
     except Exception as e:
-        print(f"Unknown JWT Error: {e}")
-        raise ValueError(f"Invalid token: {e}")
+        logger.warning("Unexpected JWT decode error: %s", type(e).__name__)
+        raise ValueError("Invalid token") from e
