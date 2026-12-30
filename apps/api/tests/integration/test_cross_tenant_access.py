@@ -8,6 +8,7 @@ um parâmetro que este teste não sabe preencher, o teste falha pedindo para
 ser atualizado (em vez de deixar a rota passar sem cobertura).
 """
 import re
+from datetime import datetime, timezone
 
 import pytest
 
@@ -26,11 +27,19 @@ class _FakeLLMProvider:
         )
 
 
+# Query obrigatória: sem ela a rota responde 422 antes de checar o dono.
+_QUERIES = {
+    "/cards/{card_id}/preview": {"purchase_date": "2027-01-05"},
+    "/finance/accounts/{account_id}/statement": {"month": "2027-01"},
+}
+
 # Rotas cujo "id" não é de um recurso de usuário.
 _PUBLIC_PARAMS = {"ticker"}
 # Corpos válidos para as escritas: sem eles a rota responderia 422 antes de
 # chegar na checagem de dono, e o teste não provaria nada.
 _BODIES = {
+    ("POST", "/cards/{card_id}/bills/{month}/pay"): {},
+    ("POST", "/finance/accounts/{account_id}/adjust"): {"balance": 1},
     ("PATCH", "/alerts/{alert_id}"): {"is_active": False},
     ("PATCH", "/cards/{card_id}"): {"name": "x"},
     ("PATCH", "/cards/invoices/{invoice_id}/items/{item_id}"): {"is_ignored": True},
@@ -70,6 +79,15 @@ async def _seed_owner(client, headers) -> dict[str, str]:
     }))["id"]
     ids["goal_id"] = (await post("/finance/goals", {"name": "Meta", "target_amount": 100}))["id"]
     ids["card_id"] = (await post("/cards", {"name": "Cartão"}))["id"]
+    await post("/finance/transactions", {
+        "transaction_type": "expense", "amount": 30, "description": "compra", "credit_card_id": ids["card_id"],
+        "transaction_date": datetime.now(timezone.utc).isoformat(),
+    })
+    listing = (await client.get(f"/finance/transactions?credit_card_id={ids['card_id']}", headers=headers)).json()
+    ids["month"] = listing["items"][0]["invoice_month"][:7]
+    paid = await client.post(f"/cards/{ids['card_id']}/bills/{ids['month']}/pay", json={}, headers=headers)
+    assert paid.status_code == 200, paid.text
+    ids["payment_id"] = paid.json()["payments"][0]["id"]
     ids["alert_id"] = (await post("/alerts", {"ticker": "PETR4", "alert_type": "price_above", "threshold": 50}))["id"]
     ids["watch_item_id"] = (await post("/watchlist", {"ticker": "VALE3"}))["id"]
 
@@ -137,7 +155,7 @@ async def test_no_route_lets_one_user_touch_another_users_resource(client, monke
         for method in operations:
             method = method.upper()
             body = _BODIES.get((method, path))
-            kwargs = {"headers": intruder["headers"]}
+            kwargs = {"headers": intruder["headers"], "params": _QUERIES.get(path)}
             if method in ("POST", "PUT", "PATCH"):
                 kwargs["json"] = body if body is not None else {}
             res = await client.request(method, url, **kwargs)

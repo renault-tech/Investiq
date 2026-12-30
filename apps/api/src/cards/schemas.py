@@ -6,6 +6,7 @@ from typing import Literal, Optional
 
 from pydantic import Field, field_validator
 
+from src.finance.schemas import TransactionResponse
 from src.shared.schema_base import AppModel as BaseModel
 
 
@@ -17,6 +18,8 @@ class CardCreate(BaseModel):
     closing_day: Optional[int] = Field(None, ge=1, le=31)
     due_day: Optional[int] = Field(None, ge=1, le=31)
     holder: Optional[str] = Field(None, max_length=80)
+    payment_account_id: Optional[uuid.UUID] = None
+    color: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
 
     @field_validator("holder")
     @classmethod
@@ -34,6 +37,8 @@ class CardUpdate(BaseModel):
     # Presente com null = voltar para "sem titular" (o router só repassa o que
     # veio no corpo, via exclude_unset).
     holder: Optional[str] = Field(None, max_length=80)
+    payment_account_id: Optional[uuid.UUID] = None
+    color: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
     is_active: Optional[bool] = None
 
     @field_validator("holder")
@@ -51,6 +56,8 @@ class CardResponse(BaseModel):
     closing_day: Optional[int]
     due_day: Optional[int]
     holder: Optional[str] = None
+    payment_account_id: Optional[uuid.UUID] = None
+    color: Optional[str] = None
     is_active: bool
 
     model_config = {"from_attributes": True}
@@ -77,6 +84,8 @@ class InvoiceItemUpdate(BaseModel):
     purchase_date: Optional[date] = None
     category_id: Optional[uuid.UUID] = None
     is_ignored: Optional[bool] = None
+    # False desfaz a conciliação sugerida: o item vira um lançamento novo.
+    matched: Optional[Literal[False]] = None
 
 
 class InvoiceResponse(BaseModel):
@@ -123,3 +132,60 @@ class InvoiceAnalyticsResponse(BaseModel):
     avg_amount: Decimal
     top_items: list[InvoiceItemResponse]
     findings: list[InvoiceFinding]
+
+
+# ---------------------------------------------------------------------------
+# Faturas montadas a partir das compras (cards/ledger.py)
+# ---------------------------------------------------------------------------
+
+InvoiceStatus = Literal["future", "open", "closed", "partial", "overdue", "paid", "empty"]
+
+
+class BillSummary(BaseModel):
+    month: str                 # "2027-01": mês de VENCIMENTO
+    total: Decimal
+    paid: Decimal
+    remaining: Decimal
+    closing_date: date
+    due_date: date
+    count: int
+    status: InvoiceStatus
+
+
+class CardOverview(BaseModel):
+    card_id: uuid.UUID
+    limit_used: Decimal
+    limit_available: Optional[Decimal]
+    best_purchase_day: int
+    open_month: str
+    open_invoice: BillSummary
+    due_invoice: Optional[BillSummary]
+    invoices: list[BillSummary]
+    upcoming: list[BillSummary]
+
+
+class BillCategory(BaseModel):
+    category_id: Optional[uuid.UUID]
+    category: str
+    color: Optional[str]
+    amount: Decimal
+
+
+class BillDetail(BillSummary):
+    card_id: uuid.UUID
+    entries: list[TransactionResponse]
+    payments: list[TransactionResponse]
+    by_category: list[BillCategory]
+    drafts: list[InvoiceResponse]
+
+
+class PayBillRequest(BaseModel):
+    account_id: Optional[uuid.UUID] = None   # None = paga por fora do app
+    amount: Optional[Decimal] = Field(None, gt=0)
+    paid_on: Optional[date] = None
+
+
+class PurchasePreview(BaseModel):
+    month: str
+    closing_date: date
+    due_date: date

@@ -2,7 +2,7 @@
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Path, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database import get_db
@@ -14,7 +14,7 @@ from src.settings import service as settings_service
 from src.settings.service import get_decrypted_api_keys
 from src.shared.limiter import limiter
 from src.shared.exceptions import ValidationError
-from src.cards import service
+from src.cards import billing, ledger, service
 from src.cards import analytics
 from src.cards.schemas import (
     CardCreate,
@@ -25,6 +25,10 @@ from src.cards.schemas import (
     InvoiceItemResponse,
     InvoiceItemUpdate,
     InvoiceAnalyticsResponse,
+    BillDetail,
+    CardOverview,
+    PayBillRequest,
+    PurchasePreview,
 )
 
 router = APIRouter(prefix="/cards", tags=["cards"])
@@ -40,6 +44,66 @@ async def list_cards(
     db: AsyncSession = Depends(get_db),
 ):
     return await service.list_cards(current_user.id, db)
+
+
+_MONTH = Path(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$", description="Mês de vencimento, AAAA-MM")
+
+
+@router.get("/overview", response_model=list[CardOverview])
+async def cards_overview(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Limite, fatura aberta, fatura a pagar e as próximas, de todos os cartões."""
+    return await ledger.get_overview(current_user.id, db)
+
+
+@router.get("/{card_id}/bills/{month}", response_model=BillDetail)
+async def get_bill(
+    card_id: uuid.UUID,
+    month: str = _MONTH,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await ledger.get_invoice(card_id, ledger.parse_month(month), current_user.id, db)
+
+
+@router.post("/{card_id}/bills/{month}/pay", response_model=BillDetail)
+async def pay_bill(
+    card_id: uuid.UUID,
+    body: PayBillRequest,
+    month: str = _MONTH,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Registra o pagamento (total ou parcial) como saída da conta escolhida."""
+    return await ledger.pay_invoice(
+        card_id, ledger.parse_month(month), current_user.id, db,
+        account_id=body.account_id, amount=body.amount, paid_on=body.paid_on)
+
+
+@router.delete("/payments/{payment_id}", response_model=BillDetail)
+async def undo_bill_payment(
+    payment_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await ledger.undo_payment(payment_id, current_user.id, db)
+
+
+@router.get("/{card_id}/preview", response_model=PurchasePreview)
+async def preview_purchase(
+    card_id: uuid.UUID,
+    purchase_date: date,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Em qual fatura uma compra desta data cairia — mostrado ao lançar."""
+    card = await service.get_card(card_id, current_user.id, db)
+    cycle = billing.cycle_for(card.closing_day, card.due_day)
+    month = billing.invoice_month_for(purchase_date, cycle)
+    return {"month": f"{month:%Y-%m}", "closing_date": billing.closing_date(month, cycle),
+            "due_date": billing.due_date(month, cycle)}
 
 
 @router.post("", response_model=CardResponse, status_code=status.HTTP_201_CREATED)

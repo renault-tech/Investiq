@@ -22,6 +22,9 @@ class CreditCard(Base):
     # (NULL = "sem titular", agrupado como "Eu"): é o que separa o cartão da
     # mãe do seu quando uma conta administra duas pessoas.
     holder = Column(String(80), nullable=True)
+    # Conta de onde a fatura costuma ser paga — só pré-preenche o pagamento.
+    payment_account_id = Column(UUID(as_uuid=True), ForeignKey("bank_accounts.id", ondelete="SET NULL"), nullable=True)
+    color = Column(String(7), nullable=True)
     is_active = Column(Boolean(), nullable=False, default=True, server_default=text("TRUE"))
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
     updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now())

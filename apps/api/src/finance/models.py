@@ -39,6 +39,12 @@ class FinancialTransaction(Base):
     # Só para transaction_type='transfer': a conta que recebe. Uma linha só,
     # com dois FKs — editar e apagar ficam atômicos e não existe par órfão.
     to_bank_account_id = Column(UUID(as_uuid=True), ForeignKey("bank_accounts.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Compra no cartão: sem conta bancária (o dinheiro só sai ao pagar a
+    # fatura). `invoice_month` é o mês de VENCIMENTO da fatura em que caiu, dia
+    # 1. O pagamento da fatura usa os mesmos dois campos, numa linha
+    # 'transfer' que sai da conta e não tem destino (ver cards/ledger.py).
+    credit_card_id = Column(UUID(as_uuid=True), ForeignKey("credit_cards.id", ondelete="SET NULL"), nullable=True)
+    invoice_month = Column(Date(), nullable=True)
     transaction_type = Column(String(10), nullable=False)  # income | expense | transfer
     amount = Column(Numeric(18, 8), nullable=False)
     currency = Column(String(10), nullable=False, default="BRL", server_default="BRL")
@@ -70,7 +76,8 @@ class FinancialTransaction(Base):
     installment_group_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     installment_no = Column(Integer(), nullable=True)
     installment_total = Column(Integer(), nullable=True)
-    # manual | import_ofx | import_csv | card_invoice | installment
+    # manual | import_ofx | import_csv | card_invoice | installment |
+    # invoice_payment | balance_adjustment
     source = Column(String(20), nullable=False, default="manual", server_default="manual")
     external_id = Column(String(100), nullable=True)  # FITID do OFX — chave de deduplicação
     tags = Column(Text(), nullable=True)  # JSON array of strings
@@ -82,6 +89,7 @@ class FinancialTransaction(Base):
     # Dois FKs para a mesma tabela, então foreign_keys é obrigatório.
     bank_account = relationship("BankAccount", foreign_keys=[bank_account_id])
     to_bank_account = relationship("BankAccount", foreign_keys=[to_bank_account_id])
+    credit_card = relationship("CreditCard", foreign_keys=[credit_card_id])
 
 
 class AuditLog(Base):

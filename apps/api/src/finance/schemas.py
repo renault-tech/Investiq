@@ -50,6 +50,9 @@ class TransactionCreate(BaseModel):
     category_id: Optional[uuid.UUID] = None
     bank_account_id: Optional[uuid.UUID] = None
     to_bank_account_id: Optional[uuid.UUID] = None   # obrigatório quando type='transfer'
+    # Compra (ou estorno, se 'income') no cartão. Exclui bank_account_id: o
+    # vencimento passa a ser o da fatura em que a compra cair.
+    credit_card_id: Optional[uuid.UUID] = None
     transaction_date: datetime
     # Vencimento, se diferente da data de lançamento. Ausente = mesma data
     # (pago no ato, o comportamento de sempre).
@@ -69,6 +72,9 @@ class TransactionUpdate(BaseModel):
     category_id: Optional[uuid.UUID] = None
     bank_account_id: Optional[uuid.UUID] = None
     to_bank_account_id: Optional[uuid.UUID] = None
+    credit_card_id: Optional[uuid.UUID] = None
+    # Mover a compra para outra fatura (qualquer dia do mês de vencimento).
+    invoice_month: Optional[dt_date] = None
     transaction_date: Optional[datetime] = None
     due_date: Optional[datetime] = None
     recurrence_rule: Optional[str] = Field(None, max_length=100)
@@ -89,6 +95,9 @@ class TransactionResponse(BaseModel):
     bank_account_name: Optional[str] = None
     to_bank_account_id: Optional[uuid.UUID] = None
     to_bank_account_name: Optional[str] = None
+    credit_card_id: Optional[uuid.UUID] = None
+    credit_card_name: Optional[str] = None
+    invoice_month: Optional[dt_date] = None
     transaction_date: datetime
     due_date: datetime
     is_paid: bool
@@ -256,6 +265,47 @@ class AccountResponse(BaseModel):
     include_in_total: bool
     portfolio_id: Optional[uuid.UUID]
     is_active: bool
+
+
+class AccountAdjustRequest(BaseModel):
+    balance: Decimal = Field(..., ge=-10**12, le=10**12)
+
+
+class StatementEntry(TransactionResponse):
+    moved_at: datetime
+    effect: Decimal          # com sinal: o quanto mexeu nesta conta
+    balance_after: Decimal
+
+
+class PendingEntry(TransactionResponse):
+    effect: Decimal
+
+
+class StatementInvoice(BaseModel):
+    card_id: uuid.UUID
+    card_name: str
+    month: str
+    due_date: dt_date
+    remaining: Decimal
+
+
+class BalancePoint(BaseModel):
+    month: str
+    balance: Decimal
+
+
+class AccountStatementResponse(BaseModel):
+    account: AccountResponse
+    month: str
+    opening_balance: Decimal
+    closing_balance: Decimal
+    income: Decimal
+    expense: Decimal
+    entries: list[StatementEntry]
+    pending: list[PendingEntry]
+    invoices: list[StatementInvoice]
+    projected_balance: Decimal
+    history: list[BalancePoint]
 
 
 # ---------------------------------------------------------------------------

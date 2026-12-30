@@ -16,7 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from src.cards.models import CardInvoice
+from src.cards import ledger
+from src.cards.models import CardInvoice, CreditCard
 from src.finance import service as finance_service
 
 DUE_SOON_DAYS = 7
@@ -56,7 +57,8 @@ async def get_action_center(user_id: uuid.UUID, db: AsyncSession) -> dict:
         per_page=500,  # inbox, não relatório — teto generoso, sem paginar
     )
     for txn in listing["items"]:
-        if txn["is_paid"]:
+        # Compra no cartão não se paga uma a uma: quem vence é a fatura (1b).
+        if txn["is_paid"] or txn["credit_card_id"]:
             continue
         due = txn["due_date"]
         due = due.date() if isinstance(due, datetime) else due
@@ -66,14 +68,36 @@ async def get_action_center(user_id: uuid.UUID, db: AsyncSession) -> dict:
             "id": f"tx:{txn['id']}",
             "kind": "bill_overdue" if overdue else "bill_due",
             "title": txn["description"] or "Conta a pagar",
-            "description": f"Venceu há {abs(days_until)} dia(s)" if overdue else (
-                "Vence hoje" if days_until == 0 else f"Vence em {days_until} dia(s)"
-            ),
+            "description": _due_label(days_until),
             "amount": txn["amount"],
             "due_date": due.isoformat(),
             "href": "/transactions",
             "days_until": days_until,
         })
+
+    # 1b. Faturas de cartão com valor em aberto: vencidas, ou fechadas e
+    # vencendo dentro da mesma janela.
+    card_names = dict((await db.execute(
+        select(CreditCard.id, CreditCard.name).where(
+            CreditCard.user_id == user_id, CreditCard.is_active.is_(True))
+    )).all())
+    for card in await ledger.get_overview(user_id, db) if card_names else []:
+        if card["card_id"] not in card_names:
+            continue
+        for bill in card["invoices"]:
+            days_until = (bill["due_date"] - today).days
+            if bill["remaining"] <= 0 or bill["status"] in ("open", "future") or days_until > DUE_SOON_DAYS:
+                continue
+            items.append({
+                "id": f"bill:{card['card_id']}:{bill['month']}",
+                "kind": "bill_overdue" if days_until < 0 else "bill_due",
+                "title": f"Fatura {card_names[card['card_id']]}",
+                "description": _due_label(days_until),
+                "amount": bill["remaining"],
+                "due_date": bill["due_date"].isoformat(),
+                "href": f"/finances/cards?card={card['card_id']}&month={bill['month']}",
+                "days_until": days_until,
+            })
 
     # 2. Faturas em revisão (extraídas pela IA, aguardando confirmação) e
     # itens sem categoria dentro delas — cada fatura em revisão gera no
@@ -91,10 +115,10 @@ async def get_action_center(user_id: uuid.UUID, db: AsyncSession) -> dict:
             "id": f"invoice:{invoice.id}",
             "kind": "invoice_review",
             "title": f"Fatura de {invoice.reference_month.strftime('%m/%Y')} aguardando revisão",
-            "description": "Extraída por IA — confirme os lançamentos para lançar em Finanças.",
+            "description": "Confira os lançamentos lidos do arquivo e confirme.",
             "amount": invoice.total_amount,
             "due_date": invoice.due_date.isoformat() if invoice.due_date else None,
-            "href": "/finances/cards",
+            "href": f"/finances/cards?card={invoice.card_id}&review={invoice.id}",
             "days_until": None,
         })
         uncategorized = [i for i in invoice.items if not i.is_ignored and not i.category_id]
@@ -103,11 +127,12 @@ async def get_action_center(user_id: uuid.UUID, db: AsyncSession) -> dict:
             items.append({
                 "id": f"invoice-uncat:{invoice.id}",
                 "kind": "invoice_uncategorized",
-                "title": f"{len(uncategorized)} lançamento(s) sem categoria",
-                "description": f"Na fatura de {invoice.reference_month.strftime('%m/%Y')} — categorize antes de confirmar.",
+                "title": "1 lançamento sem categoria" if len(uncategorized) == 1
+                else f"{len(uncategorized)} lançamentos sem categoria",
+                "description": f"Na fatura de {invoice.reference_month.strftime('%m/%Y')}. Categorize antes de confirmar.",
                 "amount": total,
                 "due_date": None,
-                "href": "/finances/cards",
+                "href": f"/finances/cards?card={invoice.card_id}&review={invoice.id}",
                 "days_until": None,
             })
 
@@ -120,6 +145,12 @@ async def get_action_center(user_id: uuid.UUID, db: AsyncSession) -> dict:
         Decimal("0"),
     )
     return {"items": items, "total_amount": total_amount}
+
+
+def _due_label(days_until: int) -> str:
+    if days_until < 0:
+        return "Venceu ontem" if days_until == -1 else f"Venceu há {-days_until} dias"
+    return {0: "Vence hoje", 1: "Vence amanhã"}.get(days_until, f"Vence em {days_until} dias")
 
 
 def _as_datetime(day: date) -> datetime:

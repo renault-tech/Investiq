@@ -10,10 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from src.cards.billing import add_months
 from src.cards.models import CreditCard, CardInvoice, InvoiceItem
 from src.cards.parser import parse_invoice_file, InvoiceParseError
 from src.cards.ai_extractor import extract_invoice_items, InvoiceExtractionError
 from src.finance import categorizer
+from src.finance import service as finance_service
 from src.finance.models import FinanceCategory, FinancialTransaction
 from src.finance.service import ensure_default_categories
 from src.shared.exceptions import NotFoundError, ConflictError, ValidationError
@@ -43,6 +45,8 @@ async def get_card(card_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> 
 
 
 async def create_card(user_id: uuid.UUID, data: dict, db: AsyncSession) -> CreditCard:
+    if data.get("payment_account_id"):
+        await finance_service._validate_account(data["payment_account_id"], user_id, db)
     card = CreditCard(user_id=user_id, **data)
     db.add(card)
     await db.commit()
@@ -52,14 +56,35 @@ async def create_card(user_id: uuid.UUID, data: dict, db: AsyncSession) -> Credi
 
 async def update_card(card_id: uuid.UUID, user_id: uuid.UUID, updates: dict, db: AsyncSession) -> CreditCard:
     card = await get_card(card_id, user_id, db)
+    if updates.get("payment_account_id"):
+        await finance_service._validate_account(updates["payment_account_id"], user_id, db)
+    cycle_before = (card.closing_day, card.due_day)
     for field, value in updates.items():
-        # None normalmente significa "não mexer"; o titular é a exceção — é
-        # como se volta para "sem titular" (o router só repassa o que veio).
-        if value is not None or field == "holder":
+        # O router só repassa o que veio no corpo: null explícito limpa estes
+        # campos (voltar para "sem titular", tirar o limite...); nos outros é
+        # ignorado.
+        if value is not None or field in _CLEARABLE_FIELDS:
             setattr(card, field, value)
+    if (card.closing_day, card.due_day) != cycle_before:
+        await _reschedule_open_purchases(card, user_id, db)
     await db.commit()
     await db.refresh(card)
     return card
+
+
+_CLEARABLE_FIELDS = {"holder", "payment_account_id", "color", "credit_limit", "last4"}
+
+
+async def _reschedule_open_purchases(card: CreditCard, user_id: uuid.UUID, db: AsyncSession) -> None:
+    """Corrigiu o dia de fechamento/vencimento: as compras ainda não pagas
+    mudam de fatura junto. Fatura já paga fica como estava."""
+    rows = await db.execute(select(FinancialTransaction).where(
+        FinancialTransaction.user_id == user_id, FinancialTransaction.credit_card_id == card.id,
+        FinancialTransaction.deleted_at.is_(None), FinancialTransaction.is_paid.is_(False),
+        FinancialTransaction.transaction_type != "transfer"))
+    for txn in rows.scalars().all():
+        txn.invoice_month, txn.due_date = finance_service.card_schedule(
+            card, txn.transaction_date, (txn.installment_no or 1) - 1)
 
 
 async def delete_card(card_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> None:
@@ -166,9 +191,64 @@ async def process_invoice_upload(
     invoice.status = "review"
     invoice.total_amount = extraction.total or total
     invoice.due_date = extraction.due_date
+    await db.flush()
+    await _match_existing_purchases(invoice, user_id, db)
     await db.commit()
     await db.refresh(invoice)
     return invoice
+
+
+def _invoice_month(invoice: CardInvoice) -> date:
+    return (invoice.due_date or invoice.reference_month).replace(day=1)
+
+
+# Entre a compra e o lançamento na fatura o banco costuma levar alguns dias.
+_MATCH_WINDOW_DAYS = 5
+
+
+async def _match_existing_purchases(invoice: CardInvoice, user_id: uuid.UUID, db: AsyncSession) -> None:
+    """Conciliação: quem lança as compras na hora e depois importa o PDF teria
+    tudo em dobro. Um item com o mesmo valor de uma compra já lançada neste
+    cartão (mesma parcela, ou data próxima) aponta para ela em vez de virar
+    lançamento novo. Só sugere — a revisão mostra e deixa desfazer."""
+    month = _invoice_month(invoice)
+    listing = await finance_service.list_transactions(
+        user_id, db, credit_card_id=invoice.card_id, transaction_type="expense", per_page=100_000,
+        date_from=datetime.combine(add_months(month, -1), time(0), tzinfo=timezone.utc),
+        date_to=datetime.combine(add_months(month, 2), time(0), tzinfo=timezone.utc),
+    )
+    taken = {row for (row,) in (await db.execute(
+        select(InvoiceItem.financial_transaction_id).where(
+            InvoiceItem.user_id == user_id, InvoiceItem.financial_transaction_id.isnot(None)))).all()}
+    candidates = [i for i in listing["items"] if i["is_virtual"] or uuid.UUID(i["id"]) not in taken]
+    items = (await db.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id))).scalars().all()
+    for item in items:
+        match = next((c for c in candidates if _is_same_purchase(item, c, month)), None)
+        if match is None:
+            continue
+        candidates.remove(match)
+        item.financial_transaction_id = await finance_service._resolve_txn_id(match["id"], user_id, db)
+        item.category_id = match["category_id"] or item.category_id
+
+
+def _is_same_purchase(item: InvoiceItem, candidate: dict, month: date) -> bool:
+    if candidate["amount_brl"].quantize(Decimal("0.01")) != item.amount.quantize(Decimal("0.01")):
+        return False
+    if candidate["is_virtual"]:
+        # Assinatura: a data exata varia, mas é a mesma fatura e o mesmo nome.
+        return candidate["invoice_month"] == month and _similar(item.description, candidate["description"])
+    if (item.installment_total or 1) > 1 or (candidate["installment_total"] or 1) > 1:
+        return (item.installment_no, item.installment_total) == (
+            candidate["installment_no"], candidate["installment_total"])
+    if item.purchase_date is None:
+        return candidate["invoice_month"] == month and _similar(item.description, candidate["description"])
+    return abs((candidate["transaction_date"].date() - item.purchase_date).days) <= _MATCH_WINDOW_DAYS
+
+
+def _similar(a: Optional[str], b: Optional[str]) -> bool:
+    words_a = {w[:5] for w in categorizer.merchant_key(a or "").split() if len(w) > 2}
+    words_b = {w[:5] for w in categorizer.merchant_key(b or "").split() if len(w) > 2}
+    return bool(words_a & words_b)
 
 
 # ---------------------------------------------------------------------------
@@ -225,6 +305,8 @@ async def update_invoice_item(
         from src.finance.service import _get_category
 
         await _get_category(updates["category_id"], user_id, db)
+    if updates.pop("matched", None) is False:
+        item.financial_transaction_id = None
     for field, value in updates.items():
         setattr(item, field, value)
     await db.commit()
@@ -250,29 +332,45 @@ async def confirm_invoice(invoice_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSe
         raise ValidationError(f"Fatura em status '{invoice.status}' não pode ser confirmada")
 
     card = await get_card(invoice.card_id, user_id, db)
+    # A fatura do banco manda no mês e no vencimento, mais que o ciclo
+    # cadastrado no cartão (que pode estar um dia errado).
+    month = _invoice_month(invoice)
+    due = (
+        datetime.combine(invoice.due_date, time(12, 0), tzinfo=timezone.utc)
+        if invoice.due_date else finance_service.invoice_due(card, month)
+    )
+    paid = finance_service._card_purchase_paid(month)
     for item in invoice.items:
         if item.is_ignored:
             continue
+        category_id = item.category_id or item.suggested_category_id
+        if item.financial_transaction_id:
+            existing = await db.get(FinancialTransaction, item.financial_transaction_id)
+            if existing and existing.user_id == user_id and existing.deleted_at is None:
+                existing.invoice_month, existing.due_date = month, due
+                existing.category_id = existing.category_id or category_id
+                continue
         txn = FinancialTransaction(
             user_id=user_id,
-            category_id=item.category_id or item.suggested_category_id,
+            category_id=category_id,
             transaction_type="expense",
             amount=item.amount,
             # amount_brl é o que toda agregação de finanças soma; a fatura é
             # sempre em BRL, então a taxa é 1 — mas a coluna precisa vir
             # preenchida, senão o lançamento nasce fora dos totais.
             amount_brl=item.amount,
-            description=f"[{card.name}] {item.description}"[:255],
+            description=item.description[:255],
+            credit_card_id=card.id,
+            invoice_month=month,
             transaction_date=datetime.combine(
                 item.purchase_date or invoice.due_date or invoice.reference_month,
                 time(12, 0),
                 tzinfo=timezone.utc,
             ),
-            # Vencimento da fatura, não da compra — é quando o cartão de fato
-            # debita, ainda que a fatura já confirmada conte como paga.
-            due_date=datetime.combine(
-                invoice.due_date or invoice.reference_month, time(12, 0), tzinfo=timezone.utc
-            ),
+            due_date=due,
+            # Fica em aberto até pagar a fatura (que debita a conta). Só mês
+            # já encerrado nasce pago, como qualquer histórico.
+            is_paid=paid,
             # A fatura já traz a parcela que vence neste mês. Os campos são
             # rótulo — materializar as futuras aqui contaria em dobro quando a
             # próxima fatura chegasse.

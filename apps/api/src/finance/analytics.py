@@ -54,7 +54,9 @@ async def get_analytics(
     category_meta: dict[str, dict] = {}
 
     for item in items:
-        month = _month_key(item["transaction_date"])
+        # O mês é o do vencimento, como em todo o resto do app: a compra no
+        # cartão de dezembro pesa em janeiro, quando a fatura é paga.
+        month = _month_key(item["due_date"])
         amount = Decimal(str(item["amount_brl"]))
         bucket = totals_by_month.setdefault(month, {"income": _ZERO, "expense": _ZERO})
         bucket[item["transaction_type"]] += amount

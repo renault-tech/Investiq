@@ -26,6 +26,20 @@ def test_monthly_rrule_expands_future_occurrences():
     assert all(o.day == 15 for o in occurrences)
 
 
+def test_monthly_on_day_31_falls_back_to_the_last_day_of_short_months():
+    base = datetime(2027, 1, 31, 12, 0, tzinfo=timezone.utc)
+    occurrences = expand_recurring(
+        make_recurring_txn("FREQ=MONTHLY", base), base, datetime(2027, 6, 30, 23, tzinfo=timezone.utc))
+    assert [(o.month, o.day) for o in occurrences] == [(2, 28), (3, 31), (4, 30), (5, 31), (6, 30)]
+
+
+def test_yearly_on_leap_day_happens_every_year():
+    base = datetime(2028, 2, 29, 12, 0, tzinfo=timezone.utc)
+    occurrences = expand_recurring(
+        make_recurring_txn("FREQ=YEARLY", base), base, datetime(2032, 12, 31, tzinfo=timezone.utc))
+    assert [(o.year, o.day) for o in occurrences] == [(2029, 28), (2030, 28), (2031, 28), (2032, 29)]
+
+
 def test_weekly_rrule_respects_window_start():
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
     txn = make_recurring_txn("FREQ=WEEKLY", base)

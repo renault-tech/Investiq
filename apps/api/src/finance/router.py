@@ -29,6 +29,8 @@ _SOURCE_LABELS = {
     "import_csv": "CSV",
     "card_invoice": "Fatura",
     "installment": "Parcelamento",
+    "invoice_payment": "Pagamento de fatura",
+    "balance_adjustment": "Ajuste de saldo",
 }
 from src.finance.schemas import (
     CategoryCreate,
@@ -49,6 +51,8 @@ from src.finance.schemas import (
     AccountCreate,
     AccountUpdate,
     AccountResponse,
+    AccountAdjustRequest,
+    AccountStatementResponse,
     ImportBatchResponse,
     ImportRowUpdate,
     ImportRowResponse,
@@ -120,6 +124,7 @@ async def list_transactions(
     search: Optional[str] = Query(None, max_length=100),
     tag: Optional[str] = Query(None, max_length=50),
     account_id: Optional[uuid.UUID] = None,
+    credit_card_id: Optional[uuid.UUID] = None,
     holder: Optional[str] = Query(None, max_length=80),
     page: int = Query(1, ge=1),
     per_page: int = Query(50, ge=1, le=200),
@@ -132,6 +137,7 @@ async def list_transactions(
         date_from=date_from, date_to=date_to,
         category_id=category_id, transaction_type=transaction_type,
         search=search, tag=tag, account_id=account_id, holder=holder,
+        credit_card_id=credit_card_id,
         page=page, per_page=per_page,
     )
 
@@ -216,6 +222,8 @@ async def create_transaction(
 async def update_transaction(
     txn_id: str,
     body: TransactionUpdate,
+    scope: str = Query("one", pattern="^(one|future)$",
+                       description="Recorrências: só esta ocorrência, ou esta e as próximas"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -223,7 +231,7 @@ async def update_transaction(
     ("{template_id}:{data-iso}") — editar uma delas materializa a ocorrência
     numa linha própria antes de aplicar o update, ver service._resolve_txn_id."""
     return await service.update_transaction(
-        txn_id, current_user.id, body.model_dump(exclude_unset=True), db
+        txn_id, current_user.id, body.model_dump(exclude_unset=True), db, scope=scope
     )
 
 
@@ -251,9 +259,9 @@ async def unpay_transaction(
 
 @router.delete("/transactions/{txn_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_transaction(
-    txn_id: uuid.UUID,
+    txn_id: str,
     scope: str = Query("one", pattern="^(one|future|all)$",
-                       description="Parcelamentos: só esta, esta e as futuras, ou a série inteira"),
+                       description="Parcelas e recorrências: só esta, esta e as futuras, ou a série inteira"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -303,6 +311,28 @@ async def archive_account(
 ):
     """Arquiva (is_active=False) — as transações históricas continuam apontando para ela."""
     await service.archive_account(account_id, current_user.id, db)
+
+
+@router.get("/accounts/{account_id}/statement", response_model=AccountStatementResponse)
+async def account_statement(
+    account_id: uuid.UUID,
+    month: str = Query(..., pattern=_MONTH_RE.pattern),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Extrato do mês com saldo corrido, pendências e saldo previsto."""
+    return await service.get_account_statement(account_id, current_user.id, month, db)
+
+
+@router.post("/accounts/{account_id}/adjust", response_model=AccountResponse)
+async def adjust_account(
+    account_id: uuid.UUID,
+    body: AccountAdjustRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Iguala o saldo ao informado pelo banco, registrando a diferença."""
+    return await service.adjust_account_balance(account_id, current_user.id, body.balance, db)
 
 
 # ---------------------------------------------------------------------------

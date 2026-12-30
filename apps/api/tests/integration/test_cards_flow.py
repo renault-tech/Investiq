@@ -316,15 +316,15 @@ async def test_holder_filter_follows_the_card_owner_not_just_bank_accounts(clien
     async def descriptions(**params):
         res = await client.get("/finance/transactions", params={"per_page": 50, **params}, headers=headers)
         assert res.status_code == 200, res.text
-        return [i["description"] for i in res.json()["items"]]
+        return [i["credit_card_name"] for i in res.json()["items"]]
 
     mae_only = await descriptions(holder="Mãe")
-    assert mae_only and all(d.startswith("[Itaú Mãe]") for d in mae_only)
+    assert mae_only and set(mae_only) == {"Itaú Mãe"}
 
     # "Eu" (sentinela): só o cartão sem titular.
     eu_only = await descriptions(holder="__sem_titular__")
-    assert eu_only and all(d.startswith("[Nubank]") for d in eu_only)
+    assert eu_only and set(eu_only) == {"Nubank"}
 
     # Sem filtro: os dois.
     todos = await descriptions()
-    assert any(d.startswith("[Itaú Mãe]") for d in todos) and any(d.startswith("[Nubank]") for d in todos)
+    assert set(todos) == {"Itaú Mãe", "Nubank"}

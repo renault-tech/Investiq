@@ -130,6 +130,13 @@ async def test_summary_converts_usd_market_value_to_brl(client, db_session, monk
 async def test_summary_falls_back_to_1to1_when_fx_rate_missing(client, db_session, monkeypatch):
     """No fx_rates row yet (e.g. worker hasn't run) shouldn't crash the summary."""
     monkeypatch.setattr(service, "get_provider", lambda *a, **kw: _NoQuotesProvider())
+
+    # Sem isto o teste dependia da rede: com o Banco Central acessível, a
+    # cotação ao vivo entrava no lugar do 1:1 que ele quer provar.
+    async def no_live_rates(currencies):
+        return {}
+
+    monkeypatch.setattr("src.shared.fx._live_rates_to_brl", no_live_rates)
     session = await register_and_login(client)
     headers = session["headers"]
     portfolio = await client.post("/portfolios/", json={"name": "Intl", "currency": "USD"}, headers=headers)
