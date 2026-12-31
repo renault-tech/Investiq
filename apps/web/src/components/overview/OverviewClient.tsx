@@ -72,7 +72,7 @@ export function OverviewClient() {
   const { data: allCards = [] } = useCards();
   const { data: cardsInfo = [], isLoading: cardsLoading } = useCardsOverview();
   const { data: goals = [] } = useGoals();
-  const { data: recent, isLoading: recentLoading } = useTransactions({ per_page: 7, date_to: todayISO(), holder: holder || undefined });
+  const { data: recent, isLoading: recentLoading } = useTransactions({ per_page: 7, by: "day", date_to: todayISO(), holder: holder || undefined });
   const { data: analytics, isLoading: analyticsLoading } = useAnalytics(6, undefined, holder || undefined);
 
   const accounts = allAccounts.filter((a) => a.is_active && matchesHolder(a.holder, holder));
@@ -255,7 +255,7 @@ export function OverviewClient() {
                     <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: t.category_color ?? "var(--border-strong)" }} aria-hidden />
                     <span className="flex-1 min-w-0">
                       <span className="block text-[13.5px] font-medium truncate">{t.description || t.category_name || "Sem descrição"}</span>
-                      <span className="block text-[12.5px] text-[var(--text-muted)] truncate">{Math.abs(Date.parse(t.transaction_date) - Date.now()) < 2 * 86_400_000 ? relativeDay(t.transaction_date.slice(0, 10)) : formatDay(t.transaction_date.slice(0, 10))}, {t.category_name?.toLowerCase() ?? (t.transaction_type === "transfer" ? "transferência" : "sem categoria")}</span>
+                      <span className="block text-[12.5px] text-[var(--text-muted)] truncate">{Math.abs(Date.parse(t.day) - Date.now()) < 2 * 86_400_000 ? relativeDay(t.day.slice(0, 10)) : formatDay(t.day)}, {t.category_name?.toLowerCase() ?? (t.transaction_type === "transfer" ? "transferência" : "sem categoria")}</span>
                     </span>
                     <span className={`text-[13.5px] font-medium tabular-nums ${t.transaction_type === "income" ? "text-[var(--accent)]" : t.transaction_type === "transfer" ? "text-[var(--text-secondary)]" : ""}`}>{t.transaction_type === "income" ? "+" : t.transaction_type === "expense" ? "−" : ""}{money(t.amount)}</span>
                   </li>

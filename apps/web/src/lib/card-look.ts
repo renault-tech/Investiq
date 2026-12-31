@@ -4,6 +4,8 @@ import type { BillStatus, CreditCard } from "./cards-api";
 export const CARD_COLORS = [
   "#7A1FA2", "#E8590C", "#0B4F9E", "#0B7A55", "#B3261E", "#C99700", "#4A5560", "#1B1F24",
 ] as const;
+/** Na mesma ordem, para quem ouve a tela em vez de ver. */
+export const CARD_COLOR_NAMES = ["Roxo", "Laranja", "Azul", "Verde", "Vermelho", "Dourado", "Grafite", "Preto"];
 
 export function cardColor(card: Pick<CreditCard, "color">, index = 0): string {
   return card.color ?? CARD_COLORS[(index + 6) % CARD_COLORS.length];

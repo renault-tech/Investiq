@@ -14,9 +14,9 @@ export async function registerAndLogin(
 
   await page.goto("/register");
   if (opts?.fullName) {
-    await page.getByLabel("Nome (opcional)").fill(opts.fullName);
+    await page.getByLabel("Como podemos chamar você").fill(opts.fullName);
   }
-  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("E-mail").fill(email);
   // exact: true — sem isso, o botão "Mostrar senha" do PasswordInput (que
   // contém "senha" como substring do próprio aria-label) também casa e
   // vira strict-mode violation.
@@ -50,20 +50,16 @@ export async function dismissTourIfPresent(page: Page): Promise<void> {
   }
 }
 
-/**
- * Creates a portfolio through the modal. Scoped to the dialog throughout —
- * the empty-state CTA on /investments ("Nenhuma carteira encontrada.") uses
- * the exact same label as the modal's submit button ("Criar carteira"),
- * so an unscoped locator is ambiguous while the empty state is still on
- * screen (i.e. right up until the mutation resolves).
- */
+/** Cria a carteira pelo diálogo. Sem nenhuma ainda, o botão está no estado
+ * vazio da tela com o mesmo texto do botão do diálogo ("Criar carteira"), por
+ * isso cada passo é buscado dentro do seu lugar. */
 export async function createPortfolio(page: Page, name: string): Promise<void> {
   if (!page.url().includes("/investments")) {
     await page.goto("/investments");
   }
-  await page.getByRole("button", { name: "+ Nova carteira" }).click();
+  await page.getByRole("button", { name: /^(Criar|Nova) carteira$/ }).first().click();
   const dialog = page.getByRole("dialog", { name: "Nova carteira" });
-  await dialog.getByLabel("Nome *").fill(name);
+  await dialog.getByLabel("Nome").fill(name);
   await dialog.getByRole("button", { name: "Criar carteira" }).click();
   await expect(dialog).not.toBeVisible({ timeout: 10_000 });
 }
@@ -72,11 +68,61 @@ export async function addPosition(
   page: Page,
   opts: { ticker: string; quantity?: string; price?: string }
 ): Promise<void> {
-  await page.getByRole("button", { name: "+ Ativo" }).click();
-  const dialog = page.getByRole("dialog", { name: "Adicionar Ativo" });
-  await dialog.getByLabel("Ticker *").fill(opts.ticker);
+  await page.getByRole("button", { name: "Adicionar ativo" }).click();
+  const dialog = page.getByRole("dialog", { name: "Adicionar ativo" });
+  await dialog.getByLabel("Código").fill(opts.ticker);
   if (opts.quantity) await dialog.getByLabel("Quantidade").fill(opts.quantity);
-  if (opts.price) await dialog.getByLabel("Preço Atual").fill(opts.price);
-  await dialog.getByRole("button", { name: "Adicionar" }).click();
+  if (opts.price) await dialog.getByLabel("Preço de compra (R$)").fill(opts.price);
+  await dialog.getByRole("button", { name: "Adicionar", exact: true }).click();
   await expect(dialog).not.toBeVisible({ timeout: 10_000 });
+}
+
+/** Lança uma despesa pelo formulário do app. O campo de valor aceita o que a
+ * pessoa digitaria ("123,45"). */
+export async function addExpense(
+  page: Page,
+  amount: string,
+  description: string,
+  opts: { installments?: number } = {}
+): Promise<void> {
+  await page.getByRole("button", { name: "Nova transação" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nova transação" });
+  await dialog.getByLabel("Valor (R$)").fill(amount);
+  await dialog.getByLabel("Descrição").fill(description);
+  if (opts.installments) {
+    await dialog.getByRole("button", { name: "Parcelado" }).click();
+    await dialog.getByLabel("Parcelas").fill(String(opts.installments));
+  }
+  await dialog.getByRole("button", { name: "Salvar" }).click();
+  await expect(dialog).not.toBeVisible({ timeout: 10_000 });
+}
+
+/** Contraste WCAG do texto contra o fundo que de fato aparece atrás dele,
+ * somando as camadas translúcidas até a primeira opaca. */
+export async function textContrast(locator: import("@playwright/test").Locator): Promise<number> {
+  return locator.evaluate((el) => {
+    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
+    const rgba = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const over = (top: number[], base: number[]) => [0, 1, 2].map((i) => top[i] * top[3] + base[i] * (1 - top[3])).concat(1);
+    const layers: number[][] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const c = rgba(getComputedStyle(n).backgroundColor);
+      if (c[3] > 0) layers.push(c);
+      if (c[3] >= 1) break;
+    }
+    const page = rgba(getComputedStyle(document.body).backgroundColor);
+    const background = layers.reverse().reduce((base, layer) => over(layer, base), page[3] ? page : [255, 255, 255, 1]);
+    const luminance = (c: number[]) => {
+      const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [hi, lo] = [luminance(over(rgba(getComputedStyle(el).color), background)), luminance(background)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  });
 }

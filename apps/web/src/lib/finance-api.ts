@@ -32,6 +32,8 @@ export interface FinanceTransaction {
   invoice_month: string | null;
   transaction_date: string;
   due_date: string;
+  /** O dia em que aparece na lista: o da compra no cartão (parcela a parcela), o do vencimento no resto. */
+  day: string;
   is_paid: boolean;
   paid_at: string | null;
   is_recurring: boolean;
@@ -68,6 +70,8 @@ export interface TransactionList {
 export interface TransactionFilters {
   paid?: boolean;
   order?: "asc" | "desc";
+  /** O período vale para o vencimento (padrão) ou para o dia em que aconteceu. */
+  by?: "due" | "day";
   date_from?: string;
   date_to?: string;
   category_id?: string;

@@ -61,7 +61,7 @@ export function PriceChart({ ticker, height }: { ticker: string; height?: number
       {isLoading ? <Skeleton className="h-[420px]" /> : bars.length === 0 ? (
         <div className="h-[420px] flex flex-col items-center justify-center text-center gap-1">
           <p className="text-[14px] font-medium">Sem histórico de {ticker}</p>
-          <p className="text-[13px] text-[var(--text-secondary)]">Confira o código ou tente outro período.</p>
+          <p className="text-[13px] text-[var(--text-secondary)]">A fonte das cotações não respondeu ou não tem esse código. Tente de novo em alguns minutos.</p>
         </div>
       ) : (
         <>

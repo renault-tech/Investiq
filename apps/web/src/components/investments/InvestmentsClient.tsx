@@ -138,14 +138,29 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
     </div>
   );
 
+  // Os diálogos ficam fora da troca entre "sem carteira" e a tela cheia: dentro
+  // dela, a lista terminar de carregar apagava o que a pessoa estava digitando.
+  const dialogs = (
+    <>
+      {dialog === "portfolio" && <PortfolioModal onCreated={setChosen} onClose={() => setDialog(null)} />}
+      {dialog === "position" && activeId && <AddPositionModal portfolios={portfolios} portfolioId={consolidated ? null : activeId} onClose={() => setDialog(null)} />}
+      {dialog === "transaction" && <NewTransactionModal positions={positions} defaultPositionId={txPosition?.position_id} onClose={() => { setDialog(null); setTxPosition(null); }} />}
+      {managing && <ManagePositionModal position={managing} onClose={() => setManaging(null)} />}
+      {dialog === "report" && <ExportReportModal month={new Date().toLocaleDateString("sv-SE").slice(0, 7)} origin="investments" defaultPortfolioIds={consolidated ? portfolios.map((p) => p.id) : activeId ? [activeId] : []} onClose={() => setDialog(null)} />}
+    </>
+  );
+
   if (!portfoliosLoading && all.length === 0) return (
+    <>
     <div className="min-h-[60vh] flex items-center justify-center p-6">
       <EmptyState icon={LineChart} title="Nenhuma carteira ainda" description="Uma carteira reúne seus investimentos: ações, fundos, renda fixa, cripto e reserva." action={<Button onClick={() => setDialog("portfolio")}>Criar carteira</Button>} />
-      {dialog === "portfolio" && <PortfolioModal onCreated={setChosen} onClose={() => setDialog(null)} />}
     </div>
+    {dialogs}
+    </>
   );
 
   return (
+    <>
     <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <HolderFilter value={holder} onChange={setHolder} />
@@ -153,7 +168,7 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
         <div className="ml-auto hidden md:flex items-center gap-2">
           <Button variant="ghost" onClick={() => setDialog("portfolio")}>Nova carteira</Button>
           <Button variant="secondary" disabled={positions.length === 0} onClick={() => { setTxPosition(null); setDialog("transaction"); }}><ArrowLeftRight size={16} aria-hidden /> Movimentação</Button>
-          <Button variant="secondary" disabled={!activeId} onClick={() => setDialog("position")}><Plus size={16} aria-hidden /> Ativo</Button>
+          <Button variant="secondary" aria-label="Adicionar ativo" disabled={!activeId} onClick={() => setDialog("position")}><Plus size={16} aria-hidden /> Ativo</Button>
         </div>
         <div className="ml-auto md:hidden">
           <Menu trigger={<Button variant="secondary"><Plus size={16} aria-hidden /> Adicionar</Button>}>
@@ -255,12 +270,8 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
           {activeId && !consolidated && <AuditPanel portfolioId={activeId} />}
         </>
       )}
-
-      {dialog === "portfolio" && <PortfolioModal onCreated={setChosen} onClose={() => setDialog(null)} />}
-      {dialog === "position" && activeId && <AddPositionModal portfolios={portfolios} portfolioId={consolidated ? null : activeId} onClose={() => setDialog(null)} />}
-      {dialog === "transaction" && <NewTransactionModal positions={positions} defaultPositionId={txPosition?.position_id} onClose={() => { setDialog(null); setTxPosition(null); }} />}
-      {managing && <ManagePositionModal position={managing} onClose={() => setManaging(null)} />}
-      {dialog === "report" && <ExportReportModal month={new Date().toLocaleDateString("sv-SE").slice(0, 7)} origin="investments" defaultPortfolioIds={consolidated ? portfolios.map((p) => p.id) : activeId ? [activeId] : []} onClose={() => setDialog(null)} />}
     </div>
+    {dialogs}
+    </>
   );
 }

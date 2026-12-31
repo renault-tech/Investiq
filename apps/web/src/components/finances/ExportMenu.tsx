@@ -8,7 +8,7 @@ import { downloadBlob } from "@/lib/download";
 import { Button } from "@/components/ui/Button";
 import { Menu, MenuItem } from "@/components/ui/Menu";
 
-export interface ExportFilters { date_from?: string; date_to?: string; category_id?: string; transaction_type?: string; account_id?: string; holder?: string }
+export interface ExportFilters { date_from?: string; date_to?: string; category_id?: string; transaction_type?: string; account_id?: string; by?: "due" | "day"; holder?: string }
 
 /** Baixar os lançamentos (planilha ou extrato) e, quando houver, o relatório. */
 export function ExportMenu({ filters, filename, onReport }: { filters: ExportFilters; filename: string; onReport?: () => void }) {

@@ -17,6 +17,7 @@ import { ActionCenterDropdown } from "./ActionCenterDropdown";
 import { NotificationsDropdown } from "./NotificationsDropdown";
 import { OPEN_COMMAND_PALETTE_EVENT } from "./CommandPalette";
 import { TOPBAR_BUTTON } from "./topbar-button";
+import { changeColor } from "@/lib/money";
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: "1M", label: "1 mês" },
@@ -68,7 +69,7 @@ function TickerStrip() {
     useShallow((s) => ({ tickers: s.tickerInstruments, setTickers: s.setTickerInstruments, setVisible: s.setTickerVisible }))
   );
   const selected = MARKET_INSTRUMENTS.filter((i) => tickers.includes(i.ticker));
-  const { data } = useMarketQuotes(selected.map((i) => i.ticker));
+  const { data, isLoading } = useMarketQuotes(selected.map((i) => i.ticker));
   const byTicker = new Map((data ?? []).map((q) => [q.ticker, q]));
 
   const repeats = selected.length ? Math.ceil(15 / selected.length) : 0;
@@ -79,9 +80,9 @@ function TickerStrip() {
     return (
       <span key={key} className="flex items-baseline gap-2 whitespace-nowrap tabular-nums">
         <span className="text-[12.5px] text-[var(--text-muted)]">{inst.label}</span>
-        <span className="text-[14px] font-medium">{q ? formatInstrumentValue(q.price, inst.kind) : "—"}</span>
+        <span className="text-[14px] font-medium">{q ? formatInstrumentValue(q.price, inst.kind) : "–"}</span>
         {q?.change_pct != null && (
-          <span className="text-[12.5px]" style={{ color: q.change_pct >= 0 ? "var(--accent)" : "var(--danger)" }}>
+          <span className="text-[12.5px]" style={{ color: changeColor(q.change_pct) }}>
             {formatPercent(q.change_pct, 2, { signed: true })}
           </span>
         )}
@@ -97,6 +98,8 @@ function TickerStrip() {
       <div className="flex-1 overflow-hidden h-full [mask-image:linear-gradient(90deg,transparent,#000_28px,#000_calc(100%-28px),transparent)]">
         {selected.length === 0 ? (
           <span className="flex items-center h-full pl-8 text-[13px] text-[var(--text-muted)]">Nenhuma cotação escolhida.</span>
+        ) : !isLoading && !data?.length ? (
+          <span className="flex items-center h-full pl-8 text-[13px] text-[var(--text-muted)]">Cotações fora do ar agora.</span>
         ) : (
           <div className="flex items-center h-full w-max animate-ticker-scroll" style={{ animationDuration: `${half.length * 5}s` }}>
             {[0, 1].map((copy) => (

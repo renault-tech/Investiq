@@ -10,7 +10,7 @@ import { useMask } from "@/hooks/useMask";
 import { usePortfolioSummary } from "@/hooks/usePortfolioSummary";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlist } from "@/hooks/useWatchlist";
 import { formatTickerPrice } from "@/lib/market-instruments";
-import { formatBRL } from "@/lib/money";
+import { changeColor, formatBRL } from "@/lib/money";
 import { formatPercent } from "@/lib/number-format";
 import { CONSOLIDATED_ID } from "@/lib/portfolio-api";
 import { streamAnalysis } from "@/lib/sse";
@@ -72,7 +72,7 @@ export function AssetClient({ ticker }: { ticker: string }) {
     { label: "Quantidade", value: mask(quantity.toLocaleString("pt-BR", { maximumFractionDigits: 6 })) },
     { label: "Preço médio", value: quantity > 0 ? mask(formatBRL(cost / quantity)) : "" },
     { label: "Vale hoje", value: mask(formatBRL(value)) },
-    { label: "Resultado", value: mask(`${result > 0 ? "+" : ""}${formatBRL(result)}`), color: result >= 0 ? "var(--accent)" : "var(--danger)", note: cost > 0 ? formatPercent((result / cost) * 100, 1, { signed: true }) : "" },
+    { label: "Resultado", value: mask(`${result > 0 ? "+" : ""}${formatBRL(result)}`), color: changeColor(result), note: cost > 0 ? formatPercent((result / cost) * 100, 1, { signed: true }) : "" },
   ];
 
   return (
@@ -86,7 +86,7 @@ export function AssetClient({ ticker }: { ticker: string }) {
         </div>
         {last && (
           <p className="tabular-nums md:mr-auto md:ml-8"><span className="text-[24px] font-semibold tracking-[-.03em]">{formatTickerPrice(ticker, last.close)}</span>
-            {change !== null && <span className="text-[13.5px] ml-2.5" style={{ color: change >= 0 ? "var(--accent)" : "var(--danger)" }}>{formatPercent(change, 2, { signed: true })}</span>}</p>
+            {change !== null && <span className="text-[13.5px] ml-2.5" style={{ color: changeColor(change) }}>{formatPercent(change, 2, { signed: true })}</span>}</p>
         )}
         <div className="flex gap-2">
           <Button variant="secondary" aria-pressed={!!watched} loading={follow.isPending || unfollow.isPending} onClick={() => (watched ? unfollow.mutate(watched.id) : follow.mutate(ticker))}>

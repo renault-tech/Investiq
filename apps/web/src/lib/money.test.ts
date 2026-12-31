@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateAmount, formatBRL } from "./money";
+import { changeColor, evaluateAmount, formatBRL } from "./money";
 import { addMonths, monthLabel, parseBRDate } from "./dates";
 
 describe("evaluateAmount", () => {
@@ -28,5 +28,14 @@ describe("datas", () => {
     expect(addMonths("2026-12", 1)).toBe("2027-01");
     expect(addMonths("2027-01", -2)).toBe("2026-11");
     expect(monthLabel("2020-03")).toBe("março de 2020");
+  });
+});
+
+describe("changeColor", () => {
+  it("só pinta o que de fato subiu ou caiu", () => {
+    expect(changeColor(1.2)).toBe("var(--accent)");
+    expect(changeColor(-0.3)).toBe("var(--danger)");
+    expect(changeColor(0)).toBe("var(--text-secondary)");
+    expect(changeColor(0.004)).toBe("var(--text-secondary)");
   });
 });

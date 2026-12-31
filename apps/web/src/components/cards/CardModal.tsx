@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import { useCreateCard, useUpdateCard } from "@/hooks/useCards";
 import { CardInput, CreditCard } from "@/lib/cards-api";
-import { BRAND_LABELS, CARD_COLORS, plastic } from "@/lib/card-look";
+import { BRAND_LABELS, CARD_COLOR_NAMES, CARD_COLORS, plastic } from "@/lib/card-look";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -94,17 +94,17 @@ export function CardModal({ card, onClose }: { card?: CreditCard; onClose: () =>
 
         <div>
           <span id="card-color" className="block text-[12.5px] font-medium text-[var(--text-secondary)] mb-1.5">Cor</span>
-          <div role="radiogroup" aria-labelledby="card-color" className="flex flex-wrap gap-2">
+          <div role="radiogroup" aria-labelledby="card-color" className="grid grid-cols-8 gap-2">
             {CARD_COLORS.map((c, i) => (
               <button
                 key={c}
                 type="button"
                 role="radio"
                 aria-checked={color === c}
-                aria-label={`Cor ${i + 1}`}
+                aria-label={CARD_COLOR_NAMES[i]}
                 onClick={() => setColor(c)}
                 style={{ background: plastic(c) }}
-                className={`w-[52px] h-[34px] rounded-[8px] flex items-center justify-center text-white transition-shadow ${color === c ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface)]" : ""}`}
+                className={`h-[34px] rounded-[8px] border border-[var(--border-strong)] flex items-center justify-center text-white transition-shadow ${color === c ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface)]" : ""}`}
               >
                 {color === c && <Check size={16} aria-hidden />}
               </button>

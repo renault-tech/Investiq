@@ -14,7 +14,7 @@ import { formatBRL } from "@/lib/money";
 import { displayName } from "@/lib/transactions";
 import { useTransactionDialogs } from "./useTransactionDialogs";
 
-export type SortKey = "due_date" | "transaction_date" | "description" | "amount";
+export type SortKey = "day" | "description" | "amount";
 export type SortDir = "asc" | "desc";
 
 /** Ordenação das colunas, fora do componente para ser testada direto. O
@@ -24,7 +24,10 @@ export function sortTransactions(transactions: FinanceTransaction[], key: SortKe
   rows.sort((a, b) => {
     const cmp = key === "amount"
       ? Number(a.amount) - Number(b.amount)
-      : (a[key] ?? "").localeCompare(b[key] ?? "");
+      : key === "day"
+        // Só o dia: a hora separaria lançamentos da mesma data e desfaria a ordem do servidor.
+        ? a.day.slice(0, 10).localeCompare(b.day.slice(0, 10))
+        : (a.description ?? "").localeCompare(b.description ?? "");
     return dir === "asc" ? cmp : -cmp;
   });
   return rows;
@@ -80,7 +83,7 @@ export function TransactionsTable({ transactions, isLoading, onRowClick, selecte
   const bulk = useBulkTransactions();
   const { data: categories = [] } = useCategories();
   const { edit, remove, dialogs } = useTransactionDialogs();
-  const [sortKey, setSortKey] = useState<SortKey>("due_date");
+  const [sortKey, setSortKey] = useState<SortKey>("day");
   const [sortDir, setSortDir] = useState<SortDir>(defaultDir);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [working, setWorking] = useState(false);
@@ -140,16 +143,18 @@ export function TransactionsTable({ transactions, isLoading, onRowClick, selecte
         <thead>
           <tr className="text-left text-[12.5px] text-[var(--text-secondary)] border-b border-[var(--border)]">
             <th className="hidden md:table-cell w-9 pl-1">
-              <input
-                type="checkbox"
-                className="w-4 h-4 align-middle"
-                checked={selection.length === sorted.length}
-                ref={(el) => { if (el) el.indeterminate = selection.length > 0 && selection.length < sorted.length; }}
-                onChange={() => setChecked(selection.length === sorted.length ? new Set() : new Set(sorted.map((t) => t.id)))}
-                aria-label="Selecionar todas"
-              />
+              <label className="-ml-2 w-9 h-9 flex items-center justify-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4"
+                  checked={selection.length === sorted.length}
+                  ref={(el) => { if (el) el.indeterminate = selection.length > 0 && selection.length < sorted.length; }}
+                  onChange={() => setChecked(selection.length === sorted.length ? new Set() : new Set(sorted.map((t) => t.id)))}
+                  aria-label="Selecionar todas"
+                />
+              </label>
             </th>
-            <th className="w-[76px] pr-2"><SortHeader label="Data" active={sortKey === "due_date"} dir={sortDir} onClick={() => sort("due_date")} /></th>
+            <th className="w-[76px] pr-2"><SortHeader label="Data" active={sortKey === "day"} dir={sortDir} onClick={() => sort("day")} /></th>
             <th className="pr-3"><SortHeader label="Descrição" active={sortKey === "description"} dir={sortDir} onClick={() => sort("description")} /></th>
             {showWallet && <th className="hidden lg:table-cell pr-3 font-medium">Conta ou cartão</th>}
             <th className="hidden sm:table-cell pr-3 font-medium">Situação</th>
@@ -171,10 +176,12 @@ export function TransactionsTable({ transactions, isLoading, onRowClick, selecte
                 className={`group border-b border-[var(--border)] last:border-0 cursor-pointer transition-colors ${selectedId === t.id || checked.has(t.id) ? "bg-[var(--surface-3)]" : "hover:bg-[var(--surface-2)]"}`}
               >
                 <td className="hidden md:table-cell pl-1" onClick={(e) => e.stopPropagation()}>
-                  <input type="checkbox" className="w-4 h-4 align-middle" checked={checked.has(t.id)} onChange={() => toggle(t.id)} aria-label={`Selecionar ${name}`} />
+                  <label className="-ml-2 w-9 h-9 flex items-center justify-center cursor-pointer">
+                    <input type="checkbox" className="w-4 h-4" checked={checked.has(t.id)} onChange={() => toggle(t.id)} aria-label={`Selecionar ${name}`} />
+                  </label>
                 </td>
                 <td className="py-2.5 pr-2 whitespace-nowrap tabular-nums text-[12.5px] text-[var(--text-secondary)]">
-                  {formatDay(t.credit_card_id ? t.transaction_date : t.due_date)}
+                  {formatDay(t.day)}
                 </td>
                 <td className="py-2.5 pr-3 max-w-0 w-full sm:w-auto sm:max-w-[420px]">
                   <span className="flex items-center gap-1.5 min-w-0">

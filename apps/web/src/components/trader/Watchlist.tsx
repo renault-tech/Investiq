@@ -8,6 +8,7 @@ import { formatTickerPrice } from "@/lib/market-instruments";
 import { formatPercent } from "@/lib/number-format";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Sparkline } from "./Sparkline";
+import { changeColor } from "@/lib/money";
 
 /** Papéis muito negociados e ETFs de índice, para começar com um clique. */
 const QUICK_ADD = ["PETR4", "VALE3", "ITUB4", "BBAS3", "WEGE3", "BOVA11", "IVVB11"];
@@ -52,7 +53,7 @@ export function Watchlist({ selected, onSelect }: { selected: string; onSelect: 
                   <Sparkline closes={closes.get(item.ticker) ?? []} width={56} height={22} />
                   <span className="text-right tabular-nums min-w-[78px]">
                     <span className="block text-[13.5px]">{item.price == null ? "Sem cotação" : formatTickerPrice(item.ticker, item.price, item.currency)}</span>
-                    <span className="block text-[12.5px]" style={{ color: change == null ? "var(--text-muted)" : change >= 0 ? "var(--accent)" : "var(--danger)" }}>{change == null ? "\u00a0" : formatPercent(change, 2, { signed: true })}</span>
+                    <span className="block text-[12.5px]" style={{ color: change == null ? "var(--text-muted)" : changeColor(change) }}>{change == null ? "\u00a0" : formatPercent(change, 2, { signed: true })}</span>
                   </span>
                 </button>
                 <button type="button" onClick={() => remove.mutate(item.id)} aria-label={`Deixar de acompanhar ${item.ticker}`} className="absolute right-0.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--danger)] md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"><X size={14} /></button>

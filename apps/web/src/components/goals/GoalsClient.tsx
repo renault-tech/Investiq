@@ -95,14 +95,14 @@ export function GoalsClient() {
                     <li key={g.id} className="py-4">
                       <div className="flex items-start gap-3">
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2"><span className="text-[14.5px] font-medium truncate">{g.name}</span>{g.is_complete && <Check size={16} className="text-[var(--accent)]" aria-hidden />}</div>
+                          <div className="flex items-center gap-2"><span className="text-[14.5px] font-medium line-clamp-2">{g.name}</span>{g.is_complete && <Check size={16} className="text-[var(--accent)]" aria-hidden />}</div>
                           <div className={`text-[12.5px] mt-0.5 ${due.late ? "text-[var(--danger)]" : "text-[var(--text-muted)]"}`}>{due.text}</div>
                         </div>
                         <div className="text-right tabular-nums">
                           <div className="text-[14.5px] font-medium">{money(g.current_amount)}</div>
                           <div className="text-[12.5px] text-[var(--text-muted)]">de {money(g.target_amount)}</div>
                         </div>
-                        <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "save", goal: g })} className="hidden sm:inline-flex">Guardar</Button>
+                        <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "save", goal: g })} className="max-sm:hidden">Guardar</Button>
                         <Menu trigger={<button type="button" aria-label={`Opções de ${g.name}`} className="w-9 h-9 -mr-2 rounded-[9px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-3)]"><MoreHorizontal size={17} /></button>}>
                           <MenuItem icon={Plus} onSelect={() => setDialog({ kind: "save", goal: g })}>Guardar ou retirar</MenuItem>
                           <MenuItem icon={Pencil} onSelect={() => setDialog({ kind: "edit", goal: g })}>Editar meta</MenuItem>

@@ -51,7 +51,9 @@ function Palette({ onClose }: { onClose: () => void }) {
   const [selected, setSelected] = useState(0);
 
   const q = fold(query.trim());
-  const match = (items: Item[]) => (q ? items.filter((i) => fold(`${i.label} ${i.hint ?? ""}`).includes(q)) : items);
+  // Quem começa com o texto vem antes: "trans" é Transações, não "Nova transferência".
+  const starts = (i: Item) => Number(q !== "" && fold(i.label).startsWith(q));
+  const match = (items: Item[]) => (q ? items.filter((i) => fold(`${i.label} ${i.hint ?? ""}`).includes(q)).sort((a, b) => starts(b) - starts(a)) : items);
   const go = (href: string) => () => router.push(href);
 
   const screens = [...NAV_ITEMS, ...SECONDARY_NAV.filter((n) => n.href !== "/settings")]
@@ -77,7 +79,7 @@ function Palette({ onClose }: { onClose: () => void }) {
       { id: "theme", label: dark ? "Mudar para tema claro" : "Mudar para tema escuro", icon: dark ? Sun : Moon, run: () => setTheme(dark ? "light" : "dark") },
       { id: "settings", label: "Configurações", icon: Settings, run: go("/settings") },
     ]) },
-  ].filter((g) => g.items.length > 0);
+  ].filter((g) => g.items.length > 0).sort((a, b) => starts(b.items[0]) - starts(a.items[0]));
   const flat: Item[] = groups.flatMap((g) => g.items);
 
   const run = (item?: Item) => { if (item) { onClose(); item.run(); } };

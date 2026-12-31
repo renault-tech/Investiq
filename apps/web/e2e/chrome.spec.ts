@@ -3,33 +3,12 @@
  * por string, resolução do item ativo por prefixo mais longo, ícones do rail
  * recolhido e o AccountSwitcher que foi removido de propósito (#41). Nada
  * disso quebra o build nem o tsc; só aparece no browser. */
-import { test, expect, Page } from "@playwright/test";
-import { registerAndLogin, dismissTourIfPresent } from "./helpers";
-
-/** Contraste WCAG medido no browser, resolvendo as CSS vars pela cascata
- * em vez de confiar nos hexes escritos no globals.css. */
-async function contrast(page: Page, fgSel: string, bgSel: string): Promise<number> {
-  return page.evaluate(([f, b]) => {
-    const lum = (c: string) => {
-      const [r, g, bl] = c.match(/[\d.]+/g)!.map(Number).slice(0, 3).map((v) => {
-        const s = v / 255;
-        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-    };
-    const fe = document.querySelector(f) as HTMLElement | null;
-    const be = document.querySelector(b) as HTMLElement | null;
-    if (!fe || !be) return -1;
-    const l1 = lum(getComputedStyle(fe).color);
-    const l2 = lum(getComputedStyle(be).backgroundColor);
-    const [hi, lo] = l1 > l2 ? [l1, l2] : [l2, l1];
-    return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
-  }, [fgSel, bgSel]);
-}
+import { test, expect } from "@playwright/test";
+import { registerAndLogin, dismissTourIfPresent, textContrast } from "./helpers";
 
 test("TopBar preserva as âncoras do tour, os controles e não traz o AccountSwitcher de volta", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await registerAndLogin(page, { fullName: "Renault Castro" });
+  await registerAndLogin(page, { fullName: "Marina Alves" });
 
   // Referenciados por string em lib/tutorials.ts — o tour some sem eles.
   await expect(page.locator('[data-tour="topbar-privacy"]')).toBeVisible();
@@ -37,7 +16,7 @@ test("TopBar preserva as âncoras do tour, os controles e não traz o AccountSwi
 
   // A busca inline virou a pill que abre a paleta ⌘K (busca global).
   await expect(page.getByRole("button", { name: "Buscar (Ctrl+K)" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Personalizar cards/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Personalizar/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Menu da conta" })).toBeVisible();
 
   // Removido de propósito no commit 365543c (#41): dá pra marcar/desmarcar
@@ -45,7 +24,7 @@ test("TopBar preserva as âncoras do tour, os controles e não traz o AccountSwi
   expect(await page.getByRole("button", { name: /Trocar conta|Contas/ }).count()).toBe(0);
 
   await page.getByRole("button", { name: "Menu da conta" }).click();
-  await expect(page.getByRole("button", { name: /Sair/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Sair" })).toBeVisible();
 });
 
 test("item ativo da Sidebar resolve pelo prefixo mais longo", async ({ page }) => {
@@ -95,30 +74,48 @@ test("rail recolhido continua legível e o colapso sobrevive à navegação", as
 
 test("chrome passa em contraste AA nos dois temas", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await registerAndLogin(page, { fullName: "Renault Castro" });
-  await expect(page.locator("aside .capitalize")).toBeVisible({ timeout: 15_000 });
+  await registerAndLogin(page, { fullName: "Marina Alves" });
 
   async function assertAA() {
     const theme = await page.evaluate(() => document.documentElement.className || "system");
-    for (const [what, fg, bg] of [
-      ["plano do usuário", "aside .capitalize", "aside"],
-      ["breadcrumb", "header > div > div > span:first-child", "header"],
-      ["item de menu inativo", "aside nav a:not([aria-current]) span:last-child", "aside"],
+    for (const [what, target] of [
+      ["título da tela", page.locator("[data-page-title]")],
+      ["nome na barra lateral", page.locator("aside").getByText("Marina Alves")],
+      ["item de menu inativo", page.locator("aside nav a:not([aria-current]) span").last()],
     ] as const) {
-      const ratio = await contrast(page, fg, bg);
-      expect(ratio, `${what} em tema ${theme}: ${ratio}:1`).toBeGreaterThan(4.5);
+      const ratio = await textContrast(target);
+      expect(ratio, `${what} em tema ${theme}: ${ratio.toFixed(2)}:1`).toBeGreaterThan(4.5);
     }
     return theme;
   }
 
   const first = await assertAA();
-  // O alternador do rodapé da Sidebar é o único do app.
   await page.getByTitle("Alternar tema").click();
   await expect.poll(() => page.evaluate(() => document.documentElement.className)).not.toBe(first);
   // Sem isto a medição pega o meio de alguma transição CSS e lê uma cor que
   // não é a de nenhum dos dois temas.
   await page.waitForTimeout(500);
   await assertAA();
+});
+
+test("listas suspensas e campos ficam legíveis no tema escuro", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await registerAndLogin(page);
+  await page.getByRole("button", { name: "Nova transação" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nova transação" });
+  await dialog.getByLabel("Valor (R$)").fill("120");
+  expect(await textContrast(dialog.getByLabel("Valor (R$)"))).toBeGreaterThan(4.5);
+
+  for (const field of ["Categoria", "Pago com"]) {
+    await dialog.getByLabel(field).click();
+    const options = page.getByRole("option");
+    await expect(options.first()).toBeVisible();
+    await page.waitForTimeout(250);
+    for (const option of (await options.all()).slice(0, 8)) {
+      expect(await textContrast(option), `${field}: ${await option.innerText()}`).toBeGreaterThan(4.5);
+    }
+    await page.keyboard.press("Escape");
+  }
 });
 
 test("faixa de cotações formata em pt-BR e sobrevive ao Decimal-como-string", async ({ page }) => {
@@ -141,7 +138,7 @@ test("faixa de cotações formata em pt-BR e sobrevive ao Decimal-como-string", 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
-  await registerAndLogin(page, { fullName: "Renault Castro" });
+  await registerAndLogin(page, { fullName: "Marina Alves" });
   await expect(page.getByText("Mercado", { exact: true })).toBeVisible({ timeout: 15_000 });
 
   const strip = await page.evaluate(() => {

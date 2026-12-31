@@ -33,14 +33,14 @@ async def test_invalid_email_error_is_in_portuguese_not_the_raw_validator_text(c
     detail = res.json()["detail"]
     assert detail["code"] == "validation.error"
     assert "valid email address" not in detail["message"]
-    assert "E-mail" in detail["message"]
+    assert "e-mail" in detail["message"]
 
 
 @pytest.mark.asyncio
 async def test_missing_field_error_is_in_portuguese(client):
     res = await client.post("/auth/register", json={"password": "senhaSegura123"})
     assert res.status_code == 422
-    assert res.json()["detail"]["message"] == "E-mail é obrigatório."
+    assert res.json()["detail"]["message"] == "Preencha o campo E-mail."
 
 
 @pytest.mark.asyncio

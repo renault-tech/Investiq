@@ -106,7 +106,7 @@ export function StatementPanel({ account, color, month, onMonth, onEdit, onAdjus
   const upcoming = data && (data.pending.length > 0 || data.invoices.length > 0);
 
   return (
-    <div className="min-w-0 grid gap-5 items-start 2xl:grid-cols-[minmax(0,1fr)_400px]">
+    <div className={`min-w-0 grid gap-5 items-start ${upcoming ? "2xl:grid-cols-[minmax(0,1fr)_400px]" : ""}`}>
       <Panel>
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">

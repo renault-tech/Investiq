@@ -67,7 +67,11 @@ export function buildInsights(analytics: Analytics | undefined, actions: ActionC
     out.push({
       key: `down-${down.category_name}`,
       tone: "positive",
-      parts: [
+      parts: down.current_amount <= 0 ? [
+        { text: `Nada em ${down.category_name} este mês. O costume é ` },
+        { text: brl(down.baseline_median), money: true },
+        { text: "." },
+      ] : [
         { text: `${down.category_name} está ${pct(down.pct_change as number)} abaixo do seu normal: ` },
         { text: brl(down.baseline_median - down.current_amount), money: true },
         { text: " a menos que de costume." },

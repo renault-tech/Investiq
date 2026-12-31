@@ -6,9 +6,14 @@ import { test, expect } from "@playwright/test";
 import { registerAndLogin, dismissTourIfPresent } from "./helpers";
 
 async function abrirPaleta(page: import("@playwright/test").Page) {
-  await page.keyboard.press("Control+k");
-  await expect(page.getByRole("dialog")).toBeVisible();
-  return page.getByRole("dialog");
+  const dialog = page.getByRole("dialog");
+  // Logo depois de abrir a página o atalho pode ainda não estar ligado, e a
+  // tecla se perde. O atalho também fecha, então só repete se nada abriu.
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await page.keyboard.press("Control+k");
+    await expect(dialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  return dialog;
 }
 
 test("Ctrl+K abre a paleta, busca uma tela e navega por Enter", async ({ page }) => {

@@ -74,6 +74,7 @@ export function TransactionsClient() {
   const range = useMemo(() => rangeOf(period), [period]);
   const shared = {
     ...range,
+    by: "day" as const,
     category_id: categoryId || undefined,
     transaction_type: kind === "all" || kind === "pending" ? undefined : kind,
     account_id: accountId || undefined,
@@ -95,14 +96,14 @@ export function TransactionsClient() {
       <div className="flex gap-4 items-start">
         <Panel className="flex-1">
           <div className="flex flex-wrap items-center gap-2 mb-3">
-            <SearchField value={search} onChange={setSearch} ariaLabel="Buscar transações" placeholder="Descrição, categoria ou valor" className="flex-1 min-w-[220px] max-w-md" />
+            <SearchField value={search} onChange={setSearch} ariaLabel="Buscar transações" placeholder="Descrição, categoria ou valor" className="flex-1 min-w-[200px] sm:max-w-md" />
+            <div className="sm:order-last sm:ml-auto"><ExportMenu filters={{ ...shared }} filename="transacoes" /></div>
             <Select ariaLabel="Período" size="sm" value={period} onChange={(v) => setPeriod(v as Period)} options={PERIODS} />
             <Select
               ariaLabel="Filtrar por categoria" size="sm" value={categoryId} onChange={setCategoryId}
               options={[{ value: "", label: "Todas as categorias" }, ...categories.filter((c) => c.is_active).map((c) => ({ value: c.id, label: c.name }))]}
             />
             <div className="max-w-full overflow-x-auto"><Segmented ariaLabel="Tipo de transação" value={kind} onChange={setKind} options={KINDS} /></div>
-            <div className="ml-auto"><ExportMenu filters={{ ...shared }} filename="transacoes" /></div>
           </div>
 
           {first && first.total > 0 && (

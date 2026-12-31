@@ -30,11 +30,10 @@ _FIELD_LABELS_PT = {
 
 
 def _field_label(loc: tuple) -> str:
-    field = loc[-1] if loc else None
-    if field is None or isinstance(field, int):
-        # loc aponta pra um índice de lista (ex.: item de um array no body)
-        # em vez de nome de campo — melhor genérico do que "loc[-2]" errado.
-        return "Campo"
+    # Um índice de lista (item de um array no corpo) não é nome de campo.
+    field = next((part for part in reversed(loc) if isinstance(part, str)), None)
+    if field is None or field == "body":
+        return "Dados"
     return _FIELD_LABELS_PT.get(str(field), str(field).replace("_", " ").capitalize())
 
 
@@ -45,35 +44,32 @@ def translate_pydantic_error(error: dict[str, Any]) -> str:
     msg = error.get("msg", "")
     ctx = error.get("ctx") or {}
 
+    # Frases que servem para qualquer campo: "Senha é obrigatório" e "Senha
+    # muito curto" saíam com o gênero trocado.
+    check = f"Confira o campo {label}."
     if error_type == "missing":
-        return f"{label} é obrigatório."
+        return f"Preencha o campo {label}."
     if error_type == "value_error" and "valid email address" in msg:
-        return f"{label} inválido. Informe um e-mail real."
-    if error_type in ("string_too_short", "list_too_short"):
-        min_len = ctx.get("min_length")
-        return f"{label} muito curto (mínimo {min_len} caracteres)." if min_len else f"{label} muito curto."
-    if error_type in ("string_too_long", "list_too_long"):
-        max_len = ctx.get("max_length")
-        return f"{label} muito longo (máximo {max_len} caracteres)." if max_len else f"{label} muito longo."
-    if error_type in ("int_parsing", "int_type", "float_parsing", "float_type"):
+        return "Esse e-mail não parece válido. Confira se está completo."
+    if error_type.endswith("_too_short"):
+        unit = "caracteres" if error_type.startswith("string") else "itens"
+        return f"{label} precisa de pelo menos {ctx['min_length']} {unit}." if ctx.get("min_length") else check
+    if error_type.endswith("_too_long"):
+        unit = "caracteres" if error_type.startswith("string") else "itens"
+        return f"{label} pode ter no máximo {ctx['max_length']} {unit}." if ctx.get("max_length") else check
+    if error_type.startswith(("int_", "float_", "decimal_")):
         return f"{label} deve ser um número."
     if error_type == "string_type":
         return f"{label} deve ser texto."
-    if error_type in ("bool_parsing", "bool_type"):
-        return f"{label} inválido."
-    if error_type in ("date_parsing", "date_type", "datetime_parsing", "datetime_type"):
-        return f"{label} tem um formato de data inválido."
-    if error_type in ("greater_than", "greater_than_equal"):
-        limit = ctx.get("gt", ctx.get("ge"))
-        return f"{label} deve ser maior que {limit}." if limit is not None else f"{label} inválido."
-    if error_type in ("less_than", "less_than_equal"):
-        limit = ctx.get("lt", ctx.get("le"))
-        return f"{label} deve ser menor que {limit}." if limit is not None else f"{label} inválido."
-    if error_type == "enum":
-        return f"{label} inválido."
-    if error_type == "uuid_parsing":
-        return f"{label} inválido."
-    return f"{label}: valor inválido."
+    if error_type.startswith("date"):
+        return f"{label} não tem uma data válida."
+    for kind, key, words in (
+        ("greater_than", "gt", "maior que"), ("greater_than_equal", "ge", "no mínimo"),
+        ("less_than", "lt", "menor que"), ("less_than_equal", "le", "no máximo"),
+    ):
+        if error_type == kind and ctx.get(key) is not None:
+            return f"{label} deve ser {words} {ctx[key]}."
+    return check
 
 
 def translate_validation_errors(errors: list[dict[str, Any]]) -> str:

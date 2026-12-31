@@ -476,3 +476,43 @@ async def test_budget_group_starts_classified_and_can_change(client):
     assert moved.status_code == 200, moved.text
     assert moved.json()["budget_group"] == "savings"
     assert (await client.patch(url, headers=headers, json={"budget_group": "outra"})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_activity_list_shows_purchases_on_the_day_they_happened(client):
+    """A compra de hoje no cartão aparece hoje, não quando a fatura vence; das
+    parcelas, só as que já caíram num mês que começou."""
+    headers, account, card = await _setup(client)
+    today = _today()
+    await _buy(client, headers, card, 90, description="Farmácia")
+    await _buy(client, headers, card, 600, day=today - timedelta(days=40), installments=6, description="Geladeira")
+    await _buy(client, headers, card, 30, day=today - timedelta(days=70), recurrence_rule="FREQ=MONTHLY", description="Streaming")
+    await client.post("/finance/transactions", headers=headers, json={
+        "transaction_type": "expense", "amount": 12, "description": "Café",
+        "bank_account_id": account["id"], "transaction_date": _iso(today - timedelta(days=3))})
+
+    async def listed(**params):
+        res = await client.get("/finance/transactions", headers=headers, params={
+            "date_to": f"{today.isoformat()}T23:59:59Z", **params})
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    seen = await listed(by="day")
+    names = [i["description"] for i in seen["items"]]
+    assert names[0] == "Farmácia"
+    assert names.count("Geladeira") == 2   # a da compra e a de um mês depois
+    assert names.count("Streaming") == 3
+    days = [i["day"][:10] for i in seen["items"]]
+    assert days == sorted(days, reverse=True) and days[0] == today.isoformat()
+    assert Decimal(seen["expense_total"]) == 90 + 200 + 90 + 12
+
+    # Página a página, a mesma ordem, sem repetir nem pular.
+    paged = [i["id"] for n in (1, 2, 3, 4) for i in (await listed(by="day", per_page=2, page=n))["items"]]
+    assert paged == [i["id"] for i in seen["items"]]
+
+    # O padrão continua sendo o vencimento, que é como o mês é somado.
+    assert "Farmácia" not in [i["description"] for i in (await listed())["items"]]
+
+    csv = await client.get("/finance/transactions/export", headers=headers, params={
+        "date_to": f"{today.isoformat()}T23:59:59Z", "by": "day"})
+    assert "Farmácia" in csv.text

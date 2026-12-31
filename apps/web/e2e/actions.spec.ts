@@ -1,7 +1,7 @@
 /** Central de Ações no TopBar: badge, conteúdo, contraste e — o que mais
  * importa num inbox — sumir sozinha quando a pendência é resolvida. */
 import { test, expect, Page } from "@playwright/test";
-import { registerAndLogin, dismissTourIfPresent } from "./helpers";
+import { registerAndLogin, dismissTourIfPresent, textContrast } from "./helpers";
 
 function isoDaysFromToday(days: number): string {
   const d = new Date();
@@ -73,12 +73,13 @@ async function criarConta(
 const BADGE = 'button[aria-label^="Central de ações"] span[data-badge]';
 const BOTAO = 'button[aria-label^="Central de ações"]';
 
-/** Tudo do dropdown tem que ser buscado DENTRO dele: os mesmos lançamentos
- * aparecem nos cards da Visão geral, e uma busca solta vira strict mode
- * violation assim que o painel de trás termina de carregar. */
+/** O painel abre fora do cabeçalho (portal). Os mesmos lançamentos aparecem
+ * nos quadros da Visão geral, então tudo é buscado dentro dele. */
 function painel(page: Page) {
-  return page.locator("div.relative", { has: page.locator(BOTAO) });
+  return page.locator('[data-panel="actions"]');
 }
+
+const VAZIO = "Tudo em dia. Nenhuma conta ou fatura pendente.";
 
 test("inbox lista as pendências priorizadas e o badge conta certo", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -88,7 +89,7 @@ test("inbox lista as pendências priorizadas e o badge conta certo", async ({ pa
   await expect(page.locator(BOTAO)).toBeVisible();
   await expect(page.locator(BADGE)).toHaveCount(0);
   await page.locator(BOTAO).click();
-  await expect(painel(page).getByText("Tudo em dia — nenhuma pendência.")).toBeVisible();
+  await expect(painel(page).getByText(VAZIO)).toBeVisible();
   await page.locator(BOTAO).click();
 
   await criarConta(page, { amount: 5000, description: "Grande a vencer", dueInDays: 5 });
@@ -121,11 +122,11 @@ test("pagar a conta esvazia o inbox sem recarregar a página", async ({ page }) 
   await page.goto("/transactions");
   await dismissTourIfPresent(page);
   // O aria-label vence o texto visível "Pagar" como nome acessível.
-  await page.getByRole("button", { name: "Marcar Luz como paga" }).click();
+  await page.getByRole("button", { name: "Marcar como pago: Luz" }).click();
 
   await expect(page.locator(BADGE)).toHaveCount(0, { timeout: 15_000 });
   await page.locator(BOTAO).click();
-  await expect(painel(page).getByText("Tudo em dia — nenhuma pendência.")).toBeVisible();
+  await expect(painel(page).getByText(VAZIO)).toBeVisible();
 });
 
 test("clicar num item leva para a tela que resolve a pendência", async ({ page }) => {
@@ -151,21 +152,8 @@ test("badge passa em contraste AA nos dois temas", async ({ page }) => {
 
   async function medir() {
     const theme = await page.evaluate(() => document.documentElement.className || "system");
-    const ratio = await page.evaluate((sel) => {
-      const lum = (c: string) => {
-        const [r, g, b] = c.match(/[\d.]+/g)!.map(Number).slice(0, 3).map((v) => {
-          const s = v / 255;
-          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-        });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      };
-      const el = document.querySelector(sel) as HTMLElement;
-      const l1 = lum(getComputedStyle(el).color);
-      const l2 = lum(getComputedStyle(el).backgroundColor);
-      const [hi, lo] = l1 > l2 ? [l1, l2] : [l2, l1];
-      return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
-    }, BADGE);
-    // 9px não conta como texto grande: o mínimo é 4,5:1, não 3:1.
+    const ratio = await textContrast(page.locator(BADGE));
+    // Número pequeno não conta como texto grande: o mínimo é 4,5:1, não 3:1.
     expect(ratio, `badge em tema ${theme}: ${ratio}:1`).toBeGreaterThan(4.5);
     return theme;
   }
@@ -221,7 +209,7 @@ test("logout limpa o cache e o próximo login na mesma aba entra limpo", async (
   expect(criado).toBe(201);
 
   await page.getByRole("button", { name: "Menu da conta" }).click();
-  await page.getByRole("button", { name: /Sair/ }).click();
+  await page.getByRole("menuitem", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
 
   // O /login chegou por navegação client-side e ainda está hidratando: um
@@ -240,9 +228,9 @@ test("logout limpa o cache e o próximo login na mesma aba entra limpo", async (
   // recarregar não seria, e é o que o marcador acima detecta.
   await expect(async () => {
     expect(await spaViva(), "a página recarregou: o cenário exige a mesma sessão de JS").toBe(true);
-    await page.getByLabel("Email").fill(emailB);
+    await page.getByLabel("E-mail").fill(emailB);
     await page.getByLabel("Senha", { exact: true }).fill(senha);
-    await expect(page.getByLabel("Email")).toHaveValue(emailB, { timeout: 1_000 });
+    await expect(page.getByLabel("E-mail")).toHaveValue(emailB, { timeout: 1_000 });
     await expect(page.getByLabel("Senha", { exact: true })).toHaveValue(senha, { timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
 
@@ -253,5 +241,5 @@ test("logout limpa o cache e o próximo login na mesma aba entra limpo", async (
 
   await expect(page.getByText("Conta secreta do A")).toHaveCount(0);
   await page.locator(BOTAO).click();
-  await expect(painel(page).getByText("Tudo em dia — nenhuma pendência.")).toBeVisible({ timeout: 15_000 });
+  await expect(painel(page).getByText(VAZIO)).toBeVisible({ timeout: 15_000 });
 });

@@ -484,6 +484,23 @@ def _parse_tags(raw: Optional[str]) -> list[str]:
         return []
 
 
+def _shown_day(txn: FinancialTransaction, when: datetime, due: datetime) -> datetime:
+    """O dia em que o lançamento aparece na lista. Compra no cartão é do dia da
+    compra (a fatura vence semanas depois); cada parcela anda um mês. O resto é
+    do vencimento. `_shown_day_sql` diz o mesmo para o banco."""
+    if txn.credit_card_id is None:
+        return due
+    return when + relativedelta(months=(txn.installment_no or 1) - 1)
+
+
+def _shown_day_sql():
+    months = sa_func.coalesce(FinancialTransaction.installment_no, 1) - 1
+    return sa_case(
+        (FinancialTransaction.credit_card_id.is_(None), FinancialTransaction.due_date),
+        else_=FinancialTransaction.transaction_date + sa_func.make_interval(0, months),
+    )
+
+
 def _txn_to_dict(
     txn: FinancialTransaction,
     *,
@@ -528,6 +545,7 @@ def _txn_to_dict(
         "invoice_month": virtual_invoice_month if virtual_date else txn.invoice_month,
         "transaction_date": virtual_date or txn.transaction_date,
         "due_date": due,
+        "day": _shown_day(txn, virtual_date or txn.transaction_date, due),
         "is_paid": is_paid,
         "paid_at": paid_at,
         "is_recurring": txn.is_recurring,
@@ -660,12 +678,18 @@ async def list_transactions(
     credit_card_id: Optional[uuid.UUID] = None,
     cards_only: bool = False,
     paid: Optional[bool] = None,
+    by_day: bool = False,
     ascending: bool = False,
     page: int = 1,
     per_page: int = 50,
 ) -> dict:
-    """Filtered listing; expands recurring templates virtually inside the window."""
+    """Filtered listing; expands recurring templates virtually inside the window.
+
+    A janela vale para o vencimento, que é o mês a que o gasto pertence. Com
+    `by_day`, vale para o dia em que aconteceu: é o que a lista de lançamentos
+    mostra, senão a compra de ontem no cartão só surgiria com a fatura."""
     date_from, date_to = _window(date_from, date_to)
+    anchor = _shown_day_sql() if by_day else FinancialTransaction.due_date
     query = (
         select(FinancialTransaction)
         .options(*_txn_relations())
@@ -717,16 +741,15 @@ async def list_transactions(
     # transaction belongs to is its due_date, not transaction_date: a bill
     # entered in August due in October shows in October, not August.
     if date_to is not None:
-        query = query.where(FinancialTransaction.due_date <= date_to)
+        query = query.where(anchor <= date_to)
     if date_from is not None:
-        query = query.where(
-            or_(
-                FinancialTransaction.due_date >= date_from,
-                FinancialTransaction.is_recurring.is_(True),
-            )
-        )
+        query = query.where(or_(anchor >= date_from, FinancialTransaction.is_recurring.is_(True)))
 
-    result = await db.execute(query.order_by(FinancialTransaction.due_date.desc()))
+    # No mesmo dia, o lançado por último vem primeiro. O id desempata de vez:
+    # sem ele a ordem podia mudar entre uma página e a seguinte.
+    result = await db.execute(
+        query.order_by(anchor.desc(), FinancialTransaction.created_at.desc(), FinancialTransaction.id)
+    )
     rows = list(result.scalars().all())
 
     # Ocorrências já materializadas (ver materialize_recurring_occurrence)
@@ -738,10 +761,8 @@ async def list_transactions(
 
     items: list[dict] = []
     for txn in rows:
-        base_in_window = (
-            (date_from is None or txn.due_date >= date_from)
-            and (date_to is None or txn.due_date <= date_to)
-        )
+        when = _shown_day(txn, txn.transaction_date, txn.due_date) if by_day else txn.due_date
+        base_in_window = (date_from is None or when >= date_from) and (date_to is None or when <= date_to)
         if base_in_window:
             items.append(_txn_to_dict(txn))
         if txn.is_recurring and txn.recurrence_rule and date_to is not None:
@@ -761,7 +782,8 @@ async def list_transactions(
                 start = (date_from - timedelta(days=70)) if date_from else txn.transaction_date
                 for occurrence in expand_recurring(txn, start, date_to):
                     month, due = card_schedule(txn.credit_card, occurrence)
-                    if occurrence.date() in skip_dates or due > date_to or (date_from and due < date_from):
+                    when = occurrence if by_day else due
+                    if occurrence.date() in skip_dates or when > date_to or (date_from and when < date_from):
                         continue
                     items.append(_txn_to_dict(
                         txn, virtual_date=occurrence, virtual_due_date=due, virtual_invoice_month=month))
@@ -781,7 +803,7 @@ async def list_transactions(
         # quando o primeiro mês da série já foi pago.
         items = [item for item in items if item["is_paid"] == paid]
 
-    items.sort(key=lambda item: item["due_date"], reverse=not ascending)
+    items.sort(key=lambda item: item["day" if by_day else "due_date"], reverse=not ascending)
     total = len(items)
     start = (page - 1) * per_page
 

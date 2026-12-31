@@ -128,6 +128,8 @@ async def list_transactions(
     credit_card_id: Optional[uuid.UUID] = None,
     holder: Optional[str] = Query(None, max_length=80),
     paid: Optional[bool] = None,
+    by: str = Query("due", pattern="^(due|day)$",
+                    description="A que data o período se refere: vencimento, ou o dia em que aconteceu"),
     order: str = Query("desc", pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
     per_page: int = Query(50, ge=1, le=500),
@@ -140,7 +142,7 @@ async def list_transactions(
         date_from=date_from, date_to=date_to,
         category_id=category_id, transaction_type=transaction_type,
         search=search, tag=tag, account_id=account_id, holder=holder,
-        credit_card_id=credit_card_id, paid=paid, ascending=order == "asc",
+        credit_card_id=credit_card_id, paid=paid, by_day=by == "day", ascending=order == "asc",
         page=page, per_page=per_page,
     )
 
@@ -153,6 +155,7 @@ async def export_transactions(
     transaction_type: Optional[str] = Query(None, pattern="^(income|expense|transfer)$"),
     account_id: Optional[uuid.UUID] = None,
     holder: Optional[str] = Query(None, max_length=80),
+    by: str = Query("due", pattern="^(due|day)$"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -161,7 +164,7 @@ async def export_transactions(
         current_user.id, db,
         date_from=date_from, date_to=date_to,
         category_id=category_id, transaction_type=transaction_type,
-        account_id=account_id, holder=holder,
+        account_id=account_id, holder=holder, by_day=by == "day",
         per_page=100_000,
     )
     rows = [
@@ -193,6 +196,7 @@ async def export_transactions_ofx(
     transaction_type: Optional[str] = Query(None, pattern="^(income|expense|transfer)$"),
     account_id: Optional[uuid.UUID] = None,
     holder: Optional[str] = Query(None, max_length=80),
+    by: str = Query("due", pattern="^(due|day)$"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -201,7 +205,7 @@ async def export_transactions_ofx(
         current_user.id, db,
         date_from=date_from, date_to=date_to,
         category_id=category_id, transaction_type=transaction_type,
-        account_id=account_id, holder=holder,
+        account_id=account_id, holder=holder, by_day=by == "day",
         per_page=100_000,
     )
     content = build_ofx_export(listing["items"])

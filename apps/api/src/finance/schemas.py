@@ -110,6 +110,7 @@ class TransactionResponse(BaseModel):
     invoice_month: Optional[dt_date] = None
     transaction_date: datetime
     due_date: datetime
+    day: datetime                # o dia em que aparece na lista (ver service._shown_day)
     is_paid: bool
     paid_at: Optional[datetime] = None
     is_recurring: bool

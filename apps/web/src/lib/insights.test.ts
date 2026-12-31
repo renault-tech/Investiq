@@ -54,6 +54,13 @@ describe("buildInsights", () => {
     expect(out[1].tone).toBe("positive");
   });
 
+  it("categoria sem nenhum gasto não vira \"100% abaixo\"", () => {
+    const out = buildInsights(analytics({
+      category_trends: [{ category_id: "a", category_name: "Lazer", category_color: null, current_amount: 0, baseline_median: 230, pct_change: -1, direction: "down" }],
+    }), undefined);
+    expect(text(out[0].parts)).toBe("Nada em Lazer este mês. O costume é R$ 230.");
+  });
+
   it("taxa de poupança usa o último mês que tem receita", () => {
     const out = buildInsights(analytics({
       savings_series: [

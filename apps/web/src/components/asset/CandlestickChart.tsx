@@ -16,6 +16,7 @@ import { formatBR } from "@/lib/dates";
 import { formatTickerPrice } from "@/lib/market-instruments";
 import { formatPercent } from "@/lib/number-format";
 import { BAND_COLOR, EMA_COLORS, MACD_COLORS, RSI_COLOR, SMA_COLORS, type ChartLayers } from "./chart-colors";
+import { changeColor } from "@/lib/money";
 
 const UP_COLOR = "#0FA37F";
 const DOWN_COLOR = "#E5484D";
@@ -211,7 +212,7 @@ export function CandlestickChart({ ticker, bars, indicators, layers, height = 40
           <span>Máxima {price(bar.high)}</span>
           <span>Mínima {price(bar.low)}</span>
           <span>Fechamento <b className="font-medium text-[var(--text-primary)]">{price(bar.close)}</b></span>
-          {change !== null && <span style={{ color: change >= 0 ? "var(--accent)" : "var(--danger)" }}>{formatPercent(change, 2, { signed: true })}</span>}
+          {change !== null && <span style={{ color: changeColor(change) }}>{formatPercent(change, 2, { signed: true })}</span>}
         </div>
       )}
       <div

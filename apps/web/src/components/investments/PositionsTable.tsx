@@ -67,7 +67,7 @@ export function PositionsTable({ positions, isLoading, onAddTransaction, onManag
       </th>
     );
   };
-  const color = (v: number) => (v >= 0 ? "text-[var(--accent)]" : "text-[var(--danger)]");
+  const color = (v: number) => (Math.abs(v) < 0.005 ? "text-[var(--text-secondary)]" : v > 0 ? "text-[var(--accent)]" : "text-[var(--danger)]");
   const subtitle = (p: PositionSummary) => [p.ticker.startsWith("CX-") || p.asset_name === p.ticker ? assetTypeLabel(p.asset_type) : p.asset_name, p.broker, manyPortfolios && p.portfolio_name].filter(Boolean).join(", ");
   const name = (p: PositionSummary) => (isFixed(p) ? <span className="font-medium">{positionName(p)}</span> : <Link href={`/investments/${encodeURIComponent(p.ticker)}`} className="font-medium hover:underline underline-offset-2">{p.ticker}</Link>);
   const actions = (p: PositionSummary) => (

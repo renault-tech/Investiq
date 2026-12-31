@@ -11,7 +11,7 @@ import { useWatchlist } from "@/hooks/useWatchlist";
 import { formatBR } from "@/lib/dates";
 import { getAssetHistory, getAssetIndicators } from "@/lib/market-api";
 import { MARKET_INSTRUMENTS, formatTickerPrice } from "@/lib/market-instruments";
-import { formatBRL } from "@/lib/money";
+import { changeColor, formatBRL } from "@/lib/money";
 import { formatPercent } from "@/lib/number-format";
 import { CONSOLIDATED_ID, listInvestmentTransactions, type InvestmentTransaction } from "@/lib/portfolio-api";
 import { signalOf, type Signal } from "@/lib/technical-radar";
@@ -82,7 +82,7 @@ export function TraderClient() {
             {quote?.price != null && (
               <div className="text-right">
                 <p className="text-[24px] font-semibold tracking-[-.03em] tabular-nums leading-tight">{formatTickerPrice(ticker, quote.price, quote.currency)}</p>
-                {change != null && <p className="text-[13px] tabular-nums" style={{ color: change >= 0 ? "var(--accent)" : "var(--danger)" }}>{formatPercent(change, 2, { signed: true })} no dia</p>}
+                {change != null && <p className="text-[13px] tabular-nums" style={{ color: changeColor(change) }}>{formatPercent(change, 2, { signed: true })} no dia</p>}
               </div>
             )}
           </div>
@@ -114,7 +114,7 @@ export function TraderClient() {
                 <li key={s.key} className="flex items-center justify-between gap-3 py-2.5">
                   <span><span className="block text-[13.5px] font-medium">{s.ticker}</span><span className="block text-[12.5px] text-[var(--text-muted)]">{mask(s.quantity.toLocaleString("pt-BR", { maximumFractionDigits: 6 }))} em {formatBR(s.date.slice(0, 10))}</span></span>
                   <span className="text-right tabular-nums">
-                    <span className="block text-[13.5px] font-medium" style={{ color: s.result >= 0 ? "var(--accent)" : "var(--danger)" }}>{mask(`${s.result > 0 ? "+" : ""}${formatBRL(s.result)}`)}</span>
+                    <span className="block text-[13.5px] font-medium" style={{ color: changeColor(s.result) }}>{mask(`${s.result > 0 ? "+" : ""}${formatBRL(s.result)}`)}</span>
                     {s.resultPct !== null && <span className="block text-[12.5px] text-[var(--text-muted)]">{formatPercent(s.resultPct, 1, { signed: true })}</span>}
                   </span>
                 </li>

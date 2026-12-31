@@ -2,7 +2,7 @@
 
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useMask } from "@/hooks/useMask";
-import { formatBRLCompact } from "@/components/charts/chartTheme";
+import { axisTicks, formatBRLCompact } from "@/components/charts/chartTheme";
 import { monthLabel } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import type { PacePoint } from "@/lib/spending-pace";
@@ -14,11 +14,12 @@ export function SpendingPaceChart({ points, month, previousMonth }: { points: Pa
   const row = (label: string, value: number | null) => value === null ? null : (
     <div className="flex justify-between gap-6"><span className="text-[var(--text-secondary)]">{label}</span><span className="tabular-nums font-medium">{mask(formatBRL(value))}</span></div>
   );
+  const ticks = axisTicks([0, ...points.flatMap((p) => [p.current, p.ahead, p.previous].filter((v): v is number => v !== null))]);
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={points} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}>
         <XAxis dataKey="day" tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} ticks={[1, 5, 10, 15, 20, 25, 30]} />
-        <YAxis tickFormatter={(v: number) => mask(formatBRLCompact(v).replace(/ /g, "\u00a0"))} tick={TICK} tickLine={false} axisLine={false} width={66} tickCount={4} />
+        <YAxis tickFormatter={(v: number) => mask(formatBRLCompact(v).replace(/ /g, "\u00a0"))} tick={TICK} tickLine={false} axisLine={false} width={66} ticks={ticks} domain={[ticks[0], ticks[ticks.length - 1]]} />
         <Tooltip
           cursor={{ stroke: "var(--border-strong)" }}
           content={({ active, payload }) => {

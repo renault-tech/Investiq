@@ -40,3 +40,10 @@ export function evaluateAmount(raw: string): number | null {
   ops.forEach((op, i) => { total = op === "+" ? total + values[i + 1] : total - values[i + 1]; });
   return Math.round(total * 100) / 100;
 }
+
+/** Cor de uma variação. O que arredonda para zero fica neutro: 0,00% em verde
+ *  diria que subiu. */
+export function changeColor(value: number): string {
+  if (Math.abs(value) < 0.005) return "var(--text-secondary)";
+  return value > 0 ? "var(--accent)" : "var(--danger)";
+}
