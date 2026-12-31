@@ -175,12 +175,11 @@ def _findings(
         for cat_id, amount in current_by_cat.items():
             hist_avg = _avg(hist_by_cat.get(cat_id, []))
             if hist_avg > 0 and amount > hist_avg * SPIKE_MULTIPLIER:
+                times = f"{amount / hist_avg:.1f}".replace(".", ",")
                 findings.append({
                     "kind": "category_spike",
                     "title": f"{category_name.get(cat_id, 'Sem categoria')} acima do normal",
-                    "description": (
-                        f"Esta fatura está {(amount / hist_avg):.1f}x a média das anteriores."
-                    ),
+                    "description": f"Esta fatura está {times} vezes a média das anteriores.",
                     "amount": amount,
                 })
 

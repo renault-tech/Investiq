@@ -44,14 +44,17 @@ export function NewTransactionModal({ positions, defaultPositionId, onClose }: {
   const foreign = !!position && position.currency !== "BRL";
   const symbol = foreign ? position.currency : "R$";
   const qty = byValue ? amount : parseBRQuantity(quantity);
-  const unit = byValue ? 1 : parseBRNumber(price);
+  // Desdobro e bonificação trazem ações novas sem compra. Só a bonificação tem
+  // custo, e só quando a empresa declara um.
+  const received = type === "split" || type === "bonus";
+  const unit = byValue ? 1 : type === "split" ? 0 : type === "bonus" ? parseBRNumberOr(price, 0) : parseBRNumber(price);
   const oversold = type === "sell" && !!position && !!qty && qty > position.quantity;
-  const ready = !!position && !!qty && qty > 0 && !!unit && unit > 0 && !!date && !oversold;
-  const total = !byValue && qty && unit ? qty * unit + (type === "sell" ? -1 : 1) * parseBRNumberOr(fees, 0) : null;
+  const ready = !!position && !!qty && qty > 0 && unit !== null && (received || unit > 0) && (!received || position.quantity > 0) && !!date && !oversold;
+  const total = !byValue && !received && qty && unit ? qty * unit + (type === "sell" ? -1 : 1) * parseBRNumberOr(fees, 0) : null;
 
   const save = useMutation({
     mutationFn: () => createTransaction({
-      position_id: positionId, transaction_type: type, quantity: qty!, unit_price: unit!, fees: parseBRNumberOr(fees, 0),
+      position_id: positionId, transaction_type: type, quantity: qty!, unit_price: unit!, fees: received ? 0 : parseBRNumberOr(fees, 0),
       // Em branco, o servidor usa o câmbio do dia da compra.
       fx_rate: foreign && parseBRNumber(fx) ? parseBRNumber(fx)! : undefined,
       transaction_date: date, notes: notes.trim() || undefined,
@@ -75,7 +78,7 @@ export function NewTransactionModal({ positions, defaultPositionId, onClose }: {
         <Select
           label="Ativo" value={positionId} placeholder="Escolha o ativo" searchable={positions.length > 8}
           onChange={(id) => { setPositionId(id); setType("buy"); }}
-          options={positions.map((p) => ({ value: p.position_id, label: p.ticker.startsWith("CX-") ? p.asset_name : p.ticker, hint: p.quantity > 0 ? `${formatQuantity(p.quantity)} ${p.broker ? `na ${p.broker}` : "na carteira"}` : p.broker ?? undefined }))}
+          options={positions.map((p) => ({ value: p.position_id, label: p.ticker.startsWith("CX-") ? p.asset_name : p.ticker, hint: [p.quantity > 0 && formatQuantity(p.quantity), p.broker ?? p.portfolio_name].filter(Boolean).join(" em ") || undefined }))}
         />
         <div className="overflow-x-auto [scrollbar-width:none] -mx-1 px-1">
           <Segmented block ariaLabel="Tipo" value={type} onChange={setType} options={byValue ? CASH_TYPES : MARKET_TYPES} />
@@ -84,13 +87,13 @@ export function NewTransactionModal({ positions, defaultPositionId, onClose }: {
           <MoneyField label="Valor" value={amount} onChange={setAmount} error={oversold ? "Maior que o saldo." : undefined} />
         ) : (
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Quantidade" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(sanitizeNumericInput(e.target.value))} placeholder="100" error={oversold ? `Você tem ${formatQuantity(position!.quantity)}.` : undefined} />
-            <Input label={`${type === "dividend" ? "Valor por unidade" : "Preço"} (${symbol})`} inputMode="decimal" value={price} onChange={(e) => setPrice(sanitizeNumericInput(e.target.value))} placeholder="32,50" hint={total ? `Total ${symbol} ${formatPlain(total)}` : undefined} />
+            <Input label={received ? "Quantidade recebida" : "Quantidade"} inputMode="decimal" value={quantity} onChange={(e) => setQuantity(sanitizeNumericInput(e.target.value))} placeholder="100" error={oversold ? `Você tem ${formatQuantity(position!.quantity)}.` : undefined} hint={received && position && qty ? `Você passa a ter ${formatQuantity(position.quantity + qty)}.` : undefined} />
+            {type !== "split" && <Input label={`${type === "dividend" ? "Valor por unidade" : type === "bonus" ? "Custo por ação" : "Preço"} (${symbol})`} inputMode="decimal" value={price} onChange={(e) => setPrice(sanitizeNumericInput(e.target.value))} placeholder="32,50" hint={total ? `Total ${symbol} ${formatPlain(total)}` : type === "bonus" ? "O valor que a empresa informou, se houver." : undefined} />}
           </div>
         )}
         <div className={`grid gap-4 ${byValue ? "" : foreign ? "sm:grid-cols-3" : "grid-cols-2"}`}>
           <DateField label="Data" value={date} onChange={setDate} max={todayISO()} />
-          {!byValue && <Input label={`Taxas (${symbol})`} inputMode="decimal" value={fees} onChange={(e) => setFees(sanitizeNumericInput(e.target.value))} placeholder="0,00" />}
+          {!byValue && !received && <Input label={`Taxas (${symbol})`} inputMode="decimal" value={fees} onChange={(e) => setFees(sanitizeNumericInput(e.target.value))} placeholder="0,00" />}
           {foreign && <Input label="Câmbio (R$)" inputMode="decimal" value={fx} onChange={(e) => setFx(sanitizeNumericInput(e.target.value))} placeholder="Do dia" />}
         </div>
         <Input label="Observação" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional" maxLength={500} />

@@ -1,296 +1,125 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
-import { MarketOverviewStrip } from "./MarketOverviewStrip";
-import { WatchlistTable } from "./WatchlistTable";
-import { AlertsManager } from "./AlertsManager";
-import { useWatchlist } from "@/hooks/useWatchlist";
-import { useAssetHistory, useAssetIndicators, useMarketQuotes } from "@/hooks/useAssetData";
-import { MARKET_INSTRUMENTS, formatInstrumentValue } from "@/lib/market-instruments";
-import { usePortfolioSummary } from "@/hooks/usePortfolioSummary";
-import { CONSOLIDATED_ID } from "@/lib/portfolio-api";
-import { getAssetHistory, getAssetIndicators, type HistoryPeriod } from "@/lib/market-api";
-import { listInvestmentTransactions, type InvestmentTransaction } from "@/lib/portfolio-api";
-import { computeClosedTrades } from "@/lib/trade-journal";
-import { rsiStatus, macdStatus, movingAveragesAbove, volatility30d, computeSetup } from "@/lib/technical-radar";
-import { IndicatorToggle, IndicatorState, DEFAULT_INDICATOR_STATE } from "@/components/asset/IndicatorToggle";
-import { CandlestickChart } from "@/components/asset/CandlestickChart";
+import { TrendingDown, TrendingUp } from "lucide-react";
+import { useMarketQuotes } from "@/hooks/useAssetData";
 import { useMask } from "@/hooks/useMask";
-import { formatBRLExact } from "@/components/charts/chartTheme";
+import { usePortfolioSummary } from "@/hooks/usePortfolioSummary";
+import { useWatchlist } from "@/hooks/useWatchlist";
+import { formatBR } from "@/lib/dates";
+import { getAssetHistory, getAssetIndicators } from "@/lib/market-api";
+import { MARKET_INSTRUMENTS, formatTickerPrice } from "@/lib/market-instruments";
+import { formatBRL } from "@/lib/money";
 import { formatPercent } from "@/lib/number-format";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { BarChart3, Bell, NotebookPen } from "lucide-react";
+import { CONSOLIDATED_ID, listInvestmentTransactions, type InvestmentTransaction } from "@/lib/portfolio-api";
+import { signalOf, type Signal } from "@/lib/technical-radar";
+import { closedSales } from "@/lib/trade-journal";
+import { IndicatorReadings } from "@/components/asset/IndicatorReadings";
+import { PriceAlerts } from "@/components/asset/PriceAlerts";
+import { PriceChart } from "@/components/asset/PriceChart";
+import { Panel } from "@/components/ui/Panel";
+import { MarketStrip } from "./MarketStrip";
+import { Watchlist } from "./Watchlist";
 
-const PERIODS: { value: HistoryPeriod; label: string }[] = [
-  { value: "1mo", label: "1m" },
-  { value: "3mo", label: "3m" },
-  { value: "6mo", label: "6m" },
-  { value: "1y", label: "1a" },
-  { value: "5y", label: "5a" },
-];
-
-// Quantos tickers da watchlist entram no radar/rótulos de indicador —
-// cada um dispara sua própria consulta de indicadores, então um limite
-// evita N chamadas descontroladas numa watchlist grande.
-const RADAR_LIMIT = 6;
+/** Cada ativo custa duas consultas ao provedor de preços. */
+const SIGNAL_LIMIT = 8;
 
 export function TraderClient() {
   const mask = useMask();
   const { data: watchlist = [] } = useWatchlist();
-  const [selected, setSelected] = useState<string | null>(null);
-  // Sem watchlist, o gráfico abre no Ibovespa em vez de um "selecione um
-  // ativo" ocupando meia tela — o terminal tem que estar vivo no 1º acesso.
-  const selectedTicker = selected ?? watchlist[0]?.ticker ?? MARKET_INSTRUMENTS[0].ticker;
-  const selectedItem = watchlist.find((w) => w.ticker === selectedTicker);
-  const selectedInstrument = MARKET_INSTRUMENTS.find((i) => i.ticker === selectedTicker);
-  // Mesma lista (e queryKey) do MarketOverviewStrip: o React Query
-  // reaproveita o cache e o preço do índice não custa requisição extra.
-  const { data: instrumentQuotes } = useMarketQuotes(MARKET_INSTRUMENTS.map((i) => i.ticker));
-  const instrumentQuote = selectedInstrument && !selectedItem
-    ? instrumentQuotes?.find((q) => q.ticker === selectedInstrument.ticker)
-    : undefined;
-  const headerPrice = selectedItem?.price ?? instrumentQuote?.price ?? null;
-  const headerChange = selectedItem?.change_pct ?? instrumentQuote?.change_pct ?? null;
+  const [chosen, setChosen] = useState<string | null>(null);
+  // Sem nada na lista, abre no Ibovespa em vez de uma área vazia.
+  const ticker = chosen ?? watchlist[0]?.ticker ?? MARKET_INSTRUMENTS[0].ticker;
+  const item = watchlist.find((w) => w.ticker === ticker);
+  const instrument = MARKET_INSTRUMENTS.find((i) => i.ticker === ticker);
+  const { data: quotes } = useMarketQuotes(MARKET_INSTRUMENTS.map((i) => i.ticker));
+  const quote = item ?? quotes?.find((q) => q.ticker === ticker);
+  const change = quote?.change_pct ?? null;
 
-  const [period, setPeriod] = useState<HistoryPeriod>("1y");
-  const [indicatorState, setIndicatorState] = useState<IndicatorState>(DEFAULT_INDICATOR_STATE);
-
-  const { data: history, isLoading: historyLoading } = useAssetHistory(selectedTicker ?? "", period);
-  const { data: indicators } = useAssetIndicators(selectedTicker ?? "", period, Boolean(selectedTicker));
-
-  const bars = history?.bars ?? [];
-  const lastRsi = indicators?.rsi.filter((p) => p.rsi != null).slice(-1)[0]?.rsi ?? null;
-  const rsiRead = rsiStatus(lastRsi);
-  const macdPoints = indicators?.macd.filter((p) => p.histogram != null) ?? [];
-  const lastMacd = macdPoints.slice(-1)[0]?.histogram ?? null;
-  const prevMacd = macdPoints.slice(-2)[0]?.histogram ?? null;
-  const macdRead = macdStatus(lastMacd, prevMacd);
-  const maRead = bars.length > 0 && indicators ? movingAveragesAbove(bars[bars.length - 1].close, indicators) : null;
-  const vol30 = volatility30d(bars);
-
-  // Radar de setups: indicadores de até RADAR_LIMIT tickers da watchlist,
-  // período fixo em 6 meses (o suficiente pra SMA50 estabilizar).
-  const radarTickers = watchlist.slice(0, RADAR_LIMIT).map((w) => w.ticker);
-  const radarHistoryQueries = useQueries({
-    queries: radarTickers.map((t) => ({
-      queryKey: ["asset-history", t, "6mo"],
-      queryFn: () => getAssetHistory(t, "6mo" as HistoryPeriod),
-      staleTime: 5 * 60_000,
-    })),
+  const tracked = watchlist.slice(0, SIGNAL_LIMIT).map((w) => w.ticker);
+  const signals = useQueries({
+    queries: tracked.flatMap((t) => [
+      { queryKey: ["asset-history", t, "6mo"], queryFn: () => getAssetHistory(t, "6mo"), staleTime: 5 * 60_000, retry: 1 },
+      { queryKey: ["asset-indicators", t, "6mo"], queryFn: () => getAssetIndicators(t, "6mo"), staleTime: 5 * 60_000, retry: 1 },
+    ]),
+    combine: (results) =>
+      tracked.map((t, i) => {
+        const history = results[i * 2].data as Awaited<ReturnType<typeof getAssetHistory>> | undefined;
+        const indicators = results[i * 2 + 1].data as Awaited<ReturnType<typeof getAssetIndicators>> | undefined;
+        return history && indicators ? signalOf(t, history.bars, indicators) : null;
+      }).filter((s): s is Signal => s !== null),
   });
-  const radarIndicatorQueries = useQueries({
-    queries: radarTickers.map((t) => ({
-      queryKey: ["asset-indicators", t, "6mo"],
-      queryFn: () => getAssetIndicators(t, "6mo" as HistoryPeriod),
-      staleTime: 5 * 60_000,
-    })),
-  });
-  const setups = useMemo(() => {
-    return radarTickers
-      .map((t, i) => {
-        const h = radarHistoryQueries[i]?.data;
-        const ind = radarIndicatorQueries[i]?.data;
-        if (!h || !ind) return null;
-        return computeSetup(t, h.bars, ind);
-      })
-      .filter((s): s is NonNullable<typeof s> => s !== null && s.action !== "watch")
-      .sort((a, b) => b.strength - a.strength)
-      .slice(0, 4);
-  }, [radarTickers, radarHistoryQueries, radarIndicatorQueries]);
 
-  // Diário de trades: casa compra/venda por FIFO em cima das transações
-  // reais de cada posição da carteira consolidada — não é um registro à
-  // parte, é derivado do que já foi lançado em Investimentos.
   const { data: consolidated } = usePortfolioSummary(CONSOLIDATED_ID);
-  const positions = consolidated?.positions ?? [];
-  // Uma requisição só para todas as posições (antes era uma por posição).
-  const { data: allTxns } = useQuery({
-    queryKey: ["investment-transactions"],
-    queryFn: () => listInvestmentTransactions(),
-    staleTime: 60_000,
-    enabled: positions.length > 0,
-  });
-  const closedTrades = useMemo(() => {
+  const positions = consolidated?.positions;
+  const { data: transactions } = useQuery({ queryKey: ["investment-transactions"], queryFn: () => listInvestmentTransactions(), staleTime: 60_000, enabled: !!positions?.length });
+  const sales = useMemo(() => {
     const byPosition = new Map<string, InvestmentTransaction[]>();
-    for (const t of allTxns ?? []) {
-      const list = byPosition.get(t.position_id) ?? [];
-      list.push(t);
-      byPosition.set(t.position_id, list);
-    }
-    return positions
-      .flatMap((p) => computeClosedTrades(p.ticker, byPosition.get(p.position_id) ?? []))
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .slice(0, 5);
-  }, [positions, allTxns]);
+    for (const t of transactions ?? []) byPosition.set(t.position_id, [...(byPosition.get(t.position_id) ?? []), t]);
+    return (positions ?? []).flatMap((p) => closedSales(p.ticker, byPosition.get(p.position_id) ?? [])).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  }, [positions, transactions]);
 
   return (
-    <div className="p-[26px_30px_60px]">
-      <MarketOverviewStrip selected={selectedTicker} onSelect={setSelected} />
+    <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 flex flex-col gap-4">
+      <MarketStrip selected={ticker} onSelect={setChosen} />
 
-      <div className="responsive-grid-12 grid gap-[18px] mt-[18px]" style={{ gridTemplateColumns: "repeat(12,1fr)" }}>
-        <section className="col-span-3 rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)] animate-rise-up" style={{ border: "1px solid var(--border)", background: "linear-gradient(180deg,var(--t4),var(--t1))" }}>
-          <WatchlistTable selected={selectedTicker} onSelect={setSelected} />
-        </section>
-
-        <section className="col-span-9 border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up" style={{ animationDelay: ".05s" }}>
-          {!selectedTicker ? (
-            <EmptyState icon={BarChart3} title="Selecione um ativo na watchlist" description="O gráfico e os indicadores aparecem aqui." />
-          ) : (
-            <>
-              <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg font-semibold text-[var(--text-primary)]">{selectedTicker}</span>
-                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ background: "var(--glow)", color: "var(--accent)" }}>AO VIVO</span>
-                  </div>
-                  <div className="text-[11.5px] text-[var(--text-secondary)] mt-0.5">
-                    {selectedItem ? `${selectedItem.name ?? selectedTicker} · ${selectedItem.asset_type ?? ""}` : selectedInstrument ? `${selectedInstrument.label} · mercado` : selectedTicker}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
-                    {headerPrice != null
-                      ? selectedInstrument && !selectedItem
-                        ? formatInstrumentValue(headerPrice, selectedInstrument.kind)
-                        : mask(formatBRLExact(headerPrice))
-                      : "—"}
-                  </div>
-                  {headerChange != null && (
-                    <div className="flex items-center justify-end gap-1 text-[12.5px]" style={{ color: headerChange >= 0 ? "var(--accent)" : "var(--danger)" }}>
-                      {headerChange >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
-                      {formatPercent(headerChange, 2, { signed: true })}
-                    </div>
-                  )}
-                </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(300px,3fr)_minmax(0,9fr)]">
+        <Panel className="max-lg:order-last"><Watchlist selected={ticker} onSelect={setChosen} /></Panel>
+        <Panel>
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div className="min-w-0">
+              <h2 className="text-[20px] font-semibold tracking-[-.02em]">{instrument && !item ? instrument.label : ticker}</h2>
+              <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
+                {item?.name && item.name !== ticker ? item.name : instrument ? "Referência de mercado" : ""}
+                {!instrument && <> <Link href={`/investments/${encodeURIComponent(ticker)}`} className="text-[var(--accent)] hover:underline">Ver detalhes</Link></>}
+              </p>
+            </div>
+            {quote?.price != null && (
+              <div className="text-right">
+                <p className="text-[24px] font-semibold tracking-[-.03em] tabular-nums leading-tight">{formatTickerPrice(ticker, quote.price, quote.currency)}</p>
+                {change != null && <p className="text-[13px] tabular-nums" style={{ color: change >= 0 ? "var(--accent)" : "var(--danger)" }}>{formatPercent(change, 2, { signed: true })} no dia</p>}
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div className="flex rounded-[11px] border border-[var(--border)] overflow-hidden">
-                  {PERIODS.map((p) => (
-                    <button
-                      key={p.value}
-                      onClick={() => setPeriod(p.value)}
-                      className="px-2.5 py-1 text-xs transition-colors"
-                      style={{ background: period === p.value ? "var(--surface-3)" : "transparent", color: period === p.value ? "var(--text-primary)" : "var(--text-secondary)" }}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-                <IndicatorToggle state={indicatorState} onChange={setIndicatorState} />
-              </div>
-
-              {historyLoading ? (
-                <div className="h-[360px] rounded-[var(--radius-card-sm)] bg-[var(--surface-2)] animate-pulse" />
-              ) : bars.length === 0 ? (
-                <div className="h-[360px] flex items-center justify-center text-[var(--text-muted)]">Sem dados de preço para {selectedTicker}.</div>
-              ) : (
-                <CandlestickChart bars={bars} indicators={indicators} state={indicatorState} />
-              )}
-            </>
-          )}
-        </section>
+            )}
+          </div>
+          <PriceChart ticker={ticker} />
+          <IndicatorReadings ticker={ticker} />
+        </Panel>
       </div>
 
-      {selectedTicker && (
-        <div className="grid gap-[18px] mt-[18px]" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))" }}>
-          <div className="rounded-[var(--radius-card-sm)] p-4" style={{ border: "1px solid var(--border)", background: "linear-gradient(180deg,var(--t4),var(--t1))" }}>
-            <div className="text-[11px] text-[var(--text-secondary)]">RSI (14)</div>
-            <div className="text-xl font-semibold mt-1 tabular-nums" style={{ color: rsiRead.tone === "sell" ? "var(--danger)" : rsiRead.tone === "buy" ? "var(--accent)" : "var(--text-primary)" }}>
-              {lastRsi != null ? lastRsi.toFixed(1) : "—"}
-            </div>
-            <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{rsiRead.label}</div>
-          </div>
-          <div className="rounded-[var(--radius-card-sm)] p-4" style={{ border: "1px solid var(--border)", background: "linear-gradient(180deg,var(--t4),var(--t1))" }}>
-            <div className="text-[11px] text-[var(--text-secondary)]">MACD</div>
-            <div className="text-xl font-semibold mt-1 tabular-nums" style={{ color: macdRead.tone === "sell" ? "var(--danger)" : macdRead.tone === "buy" ? "var(--accent)" : "var(--text-primary)" }}>
-              {lastMacd != null ? (lastMacd >= 0 ? "+" : "") + lastMacd.toFixed(2) : "—"}
-            </div>
-            <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{macdRead.label}</div>
-          </div>
-          <div className="rounded-[var(--radius-card-sm)] p-4" style={{ border: "1px solid var(--border)", background: "linear-gradient(180deg,var(--t4),var(--t1))" }}>
-            <div className="text-[11px] text-[var(--text-secondary)]">Médias móveis</div>
-            <div className="text-xl font-semibold mt-1 tabular-nums text-[var(--text-primary)]">
-              {maRead ? `${maRead.above} de ${maRead.total}` : "—"}
-            </div>
-            <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-              {maRead && maRead.above >= maRead.total / 2 ? "maioria compradoras" : "maioria vendedoras"}
-            </div>
-          </div>
-          <div className="rounded-[var(--radius-card-sm)] p-4" style={{ border: "1px solid var(--border)", background: "linear-gradient(180deg,var(--t4),var(--t1))" }}>
-            <div className="text-[11px] text-[var(--text-secondary)]">Volatilidade 30d</div>
-            <div className="text-xl font-semibold mt-1 tabular-nums text-[var(--text-primary)]">
-              {vol30 != null ? formatPercent(vol30, 1) : "—"}
-            </div>
-            <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{vol30 != null && vol30 > 4 ? "acima da média" : "dentro da média"}</div>
-          </div>
-        </div>
-      )}
-
-      <div className="responsive-grid-12 grid gap-[18px] mt-[18px]" style={{ gridTemplateColumns: "repeat(12,1fr)" }}>
-        <section className="col-span-4 border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
-          <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-semibold text-[var(--text-primary)]">Radar de setups</div>
-            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ background: "var(--glow)", color: "var(--accent)" }}>PRO</span>
-          </div>
-          {setups.length === 0 ? (
-            <p className="text-[12px] text-[var(--text-muted)]">Sem sinais nos ativos da watchlist agora.</p>
-          ) : (
-            <div className="space-y-3">
-              {setups.map((s) => (
-                <div key={s.ticker} className="pb-3 border-b border-[var(--border)] last:border-0 last:pb-0">
-                  <div className="flex items-center gap-2 text-[12.5px]">
-                    <span className="font-semibold text-[var(--text-primary)]">{s.ticker}</span>
-                    <span
-                      className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md"
-                      style={{ background: s.action === "buy" ? "var(--glow)" : "rgba(255,107,122,.14)", color: s.action === "buy" ? "var(--accent)" : "var(--danger)" }}
-                    >
-                      {s.label}
-                    </span>
-                    <span className="ml-auto text-[11px] text-[var(--text-muted)]">força {s.strength.toFixed(1)}</span>
-                  </div>
-                  <p className="text-[11.5px] text-[var(--text-secondary)] mt-1">{s.detail}</p>
-                </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Panel title="Movimentos na sua lista">
+          {signals.length === 0 ? <p className="text-[13.5px] text-[var(--text-secondary)]">{watchlist.length ? "Nada fora do comum nos ativos que você acompanha." : "Adicione ativos à lista para ver aqui quando um deles fugir do normal."}</p> : (
+            <ul className="divide-y divide-[var(--border)] -my-2">
+              {signals.map((s) => (
+                <li key={s.ticker}>
+                  <button type="button" onClick={() => setChosen(s.ticker)} className="w-full flex items-start gap-3 py-2.5 text-left">
+                    {s.tone === "up" ? <TrendingUp size={17} className="mt-0.5 text-[var(--accent)]" aria-hidden /> : <TrendingDown size={17} className="mt-0.5 text-[var(--danger)]" aria-hidden />}
+                    <span><span className="block text-[13.5px] font-medium">{s.ticker}</span><span className="block text-[12.5px] text-[var(--text-secondary)] mt-0.5">{s.text}</span></span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </section>
-
-        <section className="col-span-4 border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)] mb-3">
-            <Bell size={15} /> Alertas de preço
-          </div>
-          <AlertsManager />
-        </section>
-
-        <section className="col-span-4 border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)] mb-1">
-            <NotebookPen size={15} /> Diário de trades
-          </div>
-          <p className="text-[11.5px] text-[var(--text-secondary)] mb-3">Últimas operações fechadas</p>
-          {closedTrades.length === 0 ? (
-            <p className="text-[12px] text-[var(--text-muted)]">Nenhuma operação fechada ainda.</p>
-          ) : (
-            <ul className="space-y-2.5">
-              {closedTrades.map((t) => (
-                <li key={t.key} className="flex items-center gap-2.5 text-[12.5px]">
-                  <span
-                    className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0"
-                    style={{ background: t.action === "buy" ? "var(--glow)" : "rgba(255,107,122,.14)", color: t.action === "buy" ? "var(--accent)" : "var(--danger)" }}
-                  >
-                    {t.action === "buy" ? "COMPRA" : "VENDA"}
-                  </span>
-                  <span className="font-medium text-[var(--text-primary)]">{t.ticker}</span>
-                  <span className="ml-auto tabular-nums" style={{ color: t.pnl >= 0 ? "var(--accent)" : "var(--danger)" }}>
-                    {mask(`${t.pnl >= 0 ? "+" : "-"}${formatBRLExact(Math.abs(t.pnl))}`)}
+          <p className="text-[12.5px] text-[var(--text-muted)] mt-4">Descrevem o preço, não são recomendação de compra ou venda.</p>
+        </Panel>
+        <PriceAlerts />
+        <Panel title="Últimas vendas" className="md:max-xl:col-span-2">
+          {sales.length === 0 ? <p className="text-[13.5px] text-[var(--text-secondary)]">Quando você lançar uma venda, o lucro ou prejuízo dela aparece aqui.</p> : (
+            <ul className="divide-y divide-[var(--border)] -my-2">
+              {sales.map((s) => (
+                <li key={s.key} className="flex items-center justify-between gap-3 py-2.5">
+                  <span><span className="block text-[13.5px] font-medium">{s.ticker}</span><span className="block text-[12.5px] text-[var(--text-muted)]">{mask(s.quantity.toLocaleString("pt-BR", { maximumFractionDigits: 6 }))} em {formatBR(s.date.slice(0, 10))}</span></span>
+                  <span className="text-right tabular-nums">
+                    <span className="block text-[13.5px] font-medium" style={{ color: s.result >= 0 ? "var(--accent)" : "var(--danger)" }}>{mask(`${s.result > 0 ? "+" : ""}${formatBRL(s.result)}`)}</span>
+                    {s.resultPct !== null && <span className="block text-[12.5px] text-[var(--text-muted)]">{formatPercent(s.resultPct, 1, { signed: true })}</span>}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Panel>
       </div>
     </div>
   );

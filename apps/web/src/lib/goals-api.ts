@@ -18,7 +18,7 @@ export interface Goal {
 export interface CreateGoalInput {
   name: string;
   target_amount: number;
-  target_date?: string;
+  target_date?: string | null;
   color?: string;
 }
 
@@ -31,7 +31,12 @@ export async function listGoals(): Promise<Goal[]> {
 
 export async function createGoal(input: CreateGoalInput): Promise<Goal> {
   const res = await apiClient.post<Goal>("/finance/goals", input);
-  return res.data;
+  return coerceNumbers(res.data, GOAL_NUMERIC);
+}
+
+export async function updateGoal(goalId: string, input: Partial<CreateGoalInput> & { is_archived?: boolean }): Promise<Goal> {
+  const res = await apiClient.put<Goal>(`/finance/goals/${goalId}`, input);
+  return coerceNumbers(res.data, GOAL_NUMERIC);
 }
 
 export async function deleteGoal(goalId: string): Promise<void> {
@@ -44,5 +49,5 @@ export async function contributeToGoal(
   note?: string
 ): Promise<Goal> {
   const res = await apiClient.post<Goal>(`/finance/goals/${goalId}/contributions`, { amount, note });
-  return res.data;
+  return coerceNumbers(res.data, GOAL_NUMERIC);
 }

@@ -27,6 +27,7 @@ from src.finance.account_models import BankAccount
 from src.finance.budget_models import FinanceBudget
 from src.finance.goal_models import FinanceGoal, FinanceGoalContribution
 from src.shared import clock
+from src.shared.decimal_utils import format_brl
 from src.shared.exceptions import NotFoundError, ConflictError, ValidationError
 from src.shared.fx import get_fx_rates_to_brl
 from src.cards import billing
@@ -1507,7 +1508,7 @@ async def _notify_if_budget_just_exceeded(
         await create_notification(
             user_id, "budget_exceeded",
             f"Orçamento de {category.name} estourado",
-            f"Gasto do mês: {spend_after} / orçado: {budget.amount}",
+            f"Você gastou {format_brl(spend_after)} de {format_brl(budget.amount)} neste mês.",
             db,
         )
 
@@ -1675,7 +1676,8 @@ async def create_goal(
 async def update_goal(user_id: uuid.UUID, goal_id: uuid.UUID, updates: dict, db: AsyncSession) -> dict:
     goal = await _get_goal(goal_id, user_id, db)
     for field, value in updates.items():
-        if value is not None:
+        # Só o prazo pode ser apagado: nulo nos outros campos é "não mexer".
+        if value is not None or field == "target_date":
             setattr(goal, field, value)
     await db.commit()
     await db.refresh(goal)
@@ -1701,6 +1703,8 @@ async def contribute_to_goal(
     if amount == _ZERO:
         raise ValidationError("O valor do aporte não pode ser zero")
     goal = await _get_goal(goal_id, user_id, db)
+    if goal.current_amount + amount < _ZERO:
+        raise ValidationError("A retirada é maior do que o valor guardado.")
     was_complete = goal.current_amount >= goal.target_amount
     goal.current_amount = goal.current_amount + amount
 
@@ -1714,7 +1718,7 @@ async def contribute_to_goal(
         await create_notification(
             user_id, "goal_reached",
             f'Meta "{goal.name}" concluída!',
-            f"Você atingiu {goal.current_amount} de {goal.target_amount}.",
+            f"Você juntou {format_brl(goal.current_amount)}.",
             db,
         )
 

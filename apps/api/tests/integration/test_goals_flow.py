@@ -159,3 +159,16 @@ async def test_archived_goals_excluded_by_default(client):
     assert (await client.get("/finance/goals", headers=headers)).json() == []
     all_goals = await client.get("/finance/goals?include_archived=true", headers=headers)
     assert len(all_goals.json()) == 1
+
+
+@pytest.mark.asyncio
+async def test_deadline_can_be_removed_and_withdrawals_stop_at_zero(client):
+    headers = (await register_and_login(client))["headers"]
+    goal = (await client.post("/finance/goals", headers=headers, json={"name": "Carro", "target_amount": 1000, "target_date": "2030-01-01"})).json()
+    url = f"/finance/goals/{goal['id']}"
+    assert (await client.put(url, headers=headers, json={"name": "Moto"})).json()["target_date"] == "2030-01-01"
+    assert (await client.put(url, headers=headers, json={"target_date": None})).json()["target_date"] is None
+
+    await client.post(f"{url}/contributions", headers=headers, json={"amount": 100})
+    assert (await client.post(f"{url}/contributions", headers=headers, json={"amount": -101})).status_code == 422
+    assert float((await client.post(f"{url}/contributions", headers=headers, json={"amount": -100})).json()["current_amount"]) == 0

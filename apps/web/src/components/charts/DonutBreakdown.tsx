@@ -55,7 +55,7 @@ export function DonutBreakdown({ items, ariaLabel, legendColumns = 1, size = 156
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
       <div
-        className="relative shrink-0 mx-auto sm:mx-0"
+        className="relative shrink-0 mx-auto"
         style={{ width: size, height: size }}
         role="img"
         aria-label={`${ariaLabel}: ${slices.map((s) => `${s.name} ${formatPct(s.weight)}`).join(", ")}`}
@@ -63,18 +63,18 @@ export function DonutBreakdown({ items, ariaLabel, legendColumns = 1, size = 156
         <DonutRing segments={slices.map((s) => ({ fraction: s.weight, color: s.color }))} size={size} strokeWidth={Math.round(size * 0.11)} />
         {top && (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-            <div className="tabular-nums text-[20px] font-medium text-[var(--text-primary)] tabular-nums">{formatPct(top.weight)}</div>
-            <div className="text-[11px] text-[var(--text-muted)] truncate max-w-full">{top.name}</div>
+            <div className="text-[20px] font-semibold tabular-nums">{formatPct(top.weight)}</div>
+            <div className="text-[12px] text-[var(--text-secondary)] truncate max-w-full">{top.name}</div>
           </div>
         )}
       </div>
       <ul className={`flex-1 min-w-[200px] grid gap-x-6 gap-y-2.5 ${legendColumns === 2 ? "lg:grid-cols-2" : ""}`}>
         {slices.map((slice) => (
           <li key={slice.name} className="min-w-0">
-            <div className="flex items-center gap-2 text-[12.5px]">
+            <div className="flex items-center gap-2 text-[13px]">
               <span className="w-2 h-2 rounded-[3px] shrink-0" style={{ backgroundColor: slice.color }} />
               <span className="text-[var(--text-secondary)] truncate">{slice.name}</span>
-              <span className="ml-auto pl-3 text-[11.5px] text-[var(--text-muted)] tabular-nums whitespace-nowrap">{maskValue(formatBRL(slice.value), privacy)}</span>
+              <span className="ml-auto pl-3 text-[12.5px] text-[var(--text-secondary)] tabular-nums whitespace-nowrap">{maskValue(formatBRL(slice.value), privacy)}</span>
               <span className="w-[52px] text-right font-semibold tabular-nums text-[var(--text-primary)]">{formatPct(slice.weight)}</span>
             </div>
             <div className="h-1 rounded-full bg-[var(--surface-3)] overflow-hidden mt-1.5">

@@ -125,10 +125,10 @@ export const TUTORIALS: Tutorial[] = [
   {
     route: "/trader",
     label: "Trader",
-    summary: "Índices, câmbio, lista de acompanhamento e alertas de preço.",
+    summary: "Índices, câmbio, lista de acompanhamento e avisos de preço.",
     steps: [
       { title: "Mercado", body: "Índices, câmbio e commodities no topo e, embaixo, os ativos que você acompanha." },
-      { title: "Alertas de preço", body: "Escolha um ativo e um preço. O app avisa quando ele chegar lá." },
+      { title: "Avisos de preço", body: "Escolha um ativo e um preço. O app avisa quando ele chegar lá." },
     ],
   },
   {

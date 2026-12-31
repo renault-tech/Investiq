@@ -1,44 +1,36 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { listGoals, createGoal, deleteGoal, contributeToGoal, CreateGoalInput } from "@/lib/goals-api";
+import { apiErrorMessage } from "@/lib/api-error";
+import { contributeToGoal, createGoal, deleteGoal, listGoals, updateGoal, type CreateGoalInput, type Goal } from "@/lib/goals-api";
+import { formatBRL } from "@/lib/money";
+
+const KEY = ["finance", "goals"];
 
 export function useGoals() {
-  return useQuery({ queryKey: ["finance", "goals"], queryFn: listGoals, staleTime: 30_000 });
+  return useQuery({ queryKey: KEY, queryFn: listGoals, staleTime: 30_000 });
 }
 
-export function useCreateGoal() {
+function useGoalMutation<Input, Output>(mutationFn: (input: Input) => Promise<Output>, done: (output: Output, input: Input) => string, failed: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateGoalInput) => createGoal(input),
-    onSuccess: () => {
-      toast.success("Meta criada.");
-      queryClient.invalidateQueries({ queryKey: ["finance", "goals"] });
+    mutationFn,
+    onSuccess: (output, input) => {
+      toast.success(done(output, input));
+      queryClient.invalidateQueries({ queryKey: KEY });
+      queryClient.invalidateQueries({ queryKey: ["onboarding"] });
     },
-    onError: () => toast.error("Falha ao criar meta."),
+    onError: (err) => toast.error(apiErrorMessage(err, failed)),
   });
 }
 
-export function useDeleteGoal() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (goalId: string) => deleteGoal(goalId),
-    onSuccess: () => {
-      toast.success("Meta removida.");
-      queryClient.invalidateQueries({ queryKey: ["finance", "goals"] });
-    },
-    onError: () => toast.error("Falha ao remover meta."),
-  });
-}
+export const useSaveGoal = () =>
+  useGoalMutation(({ id, ...input }: CreateGoalInput & { id?: string }) => (id ? updateGoal(id, input) : createGoal(input)), (goal, { id }) => (id ? "Meta atualizada." : `Meta "${goal.name}" criada.`), "Não foi possível salvar a meta.");
 
-export function useContributeToGoal() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ goalId, amount, note }: { goalId: string; amount: number; note?: string }) =>
-      contributeToGoal(goalId, amount, note),
-    onSuccess: (goal) => {
-      toast.success(goal.is_complete ? `Meta "${goal.name}" concluída!` : "Aporte registrado.");
-      queryClient.invalidateQueries({ queryKey: ["finance", "goals"] });
-    },
-    onError: () => toast.error("Falha ao registrar aporte."),
-  });
-}
+export const useDeleteGoal = () => useGoalMutation(deleteGoal, () => "Meta excluída.", "Não foi possível excluir a meta.");
+
+export const useContributeToGoal = () =>
+  useGoalMutation(
+    ({ goal, amount }: { goal: Goal; amount: number }) => contributeToGoal(goal.id, amount),
+    (goal, { amount }) => (amount < 0 ? `${formatBRL(-amount)} retirados de "${goal.name}".` : goal.is_complete ? `Meta "${goal.name}" concluída!` : `${formatBRL(amount)} guardados em "${goal.name}".`),
+    "Não foi possível registrar."
+  );

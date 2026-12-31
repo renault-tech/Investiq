@@ -28,6 +28,18 @@ export const DEFAULT_TICKER_INSTRUMENTS = MARKET_INSTRUMENTS.map((i) => i.ticker
 
 export function formatInstrumentValue(value: number, kind: InstrumentKind): string {
   if (kind === "brl") return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  if (kind === "usd") return value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  // Barril a "US$ 72" some com a variação do dia; Bitcoin não precisa de centavos.
+  if (kind === "usd") return value.toLocaleString("pt-BR", { style: "currency", currency: "USD", maximumFractionDigits: value >= 1000 ? 0 : 2 });
   return value.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+}
+
+/** Preço de qualquer código, na moeda em que ele negocia. */
+export function formatTickerPrice(ticker: string, value: number, currency?: string | null): string {
+  const instrument = MARKET_INSTRUMENTS.find((i) => i.ticker === ticker);
+  if (instrument) return formatInstrumentValue(value, instrument.kind);
+  return value.toLocaleString("pt-BR", { style: "currency", currency: (currency ?? tickerCurrency(ticker)) === "BRL" ? "BRL" : "USD" });
+}
+
+export function tickerCurrency(ticker: string): "BRL" | "USD" {
+  return /^[A-Z]{4}\d{1,2}F?$|\.SA$|BRL/.test(ticker) ? "BRL" : "USD";
 }

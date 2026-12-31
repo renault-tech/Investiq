@@ -143,8 +143,10 @@ export function formatQuantity(value: number, maxDecimals = 8): string {
 /** Percentual em padrão BR: 15,6% — nunca "15.6%". */
 export function formatPercent(value: number, decimals = 1, { signed = false } = {}): string {
   if (!Number.isFinite(value)) return "—";
-  const sign = signed && value >= 0 ? "+" : "";
-  return `${sign}${value.toLocaleString("pt-BR", {
+  // Arredonda antes de decidir o sinal: -0,001 em duas casas é 0,00, não "-0,00".
+  const rounded = Number(value.toFixed(decimals)) || 0;
+  const sign = signed && rounded > 0 ? "+" : "";
+  return `${sign}${rounded.toLocaleString("pt-BR", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })}%`;

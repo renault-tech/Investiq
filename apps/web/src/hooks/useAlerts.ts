@@ -1,41 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { listAlerts, createAlert, updateAlert, deleteAlert } from "@/lib/alerts-api";
+import { apiErrorMessage } from "@/lib/api-error";
 
 export function useAlerts() {
   return useQuery({ queryKey: ["alerts"], queryFn: listAlerts, staleTime: 30_000 });
 }
 
-export function useCreateAlert() {
+function useAlertMutation<Input>(mutationFn: (input: Input) => Promise<unknown>, done: string | null, failed: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: createAlert,
+    mutationFn,
     onSuccess: () => {
-      toast.success("Alerta criado.");
+      if (done) toast.success(done);
       queryClient.invalidateQueries({ queryKey: ["alerts"] });
     },
-    onError: () => toast.error("Falha ao criar alerta."),
+    onError: (err) => toast.error(apiErrorMessage(err, failed)),
   });
 }
 
-export function useUpdateAlert() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Parameters<typeof updateAlert>[1] }) =>
-      updateAlert(id, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["alerts"] }),
-    onError: () => toast.error("Falha ao atualizar alerta."),
-  });
-}
-
-export function useDeleteAlert() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => deleteAlert(id),
-    onSuccess: () => {
-      toast.success("Alerta removido.");
-      queryClient.invalidateQueries({ queryKey: ["alerts"] });
-    },
-    onError: () => toast.error("Falha ao remover alerta."),
-  });
-}
+export const useCreateAlert = () => useAlertMutation(createAlert, "Aviso criado.", "Não foi possível criar o aviso.");
+export const useUpdateAlert = () =>
+  useAlertMutation(({ id, input }: { id: string; input: Parameters<typeof updateAlert>[1] }) => updateAlert(id, input), null, "Não foi possível mudar o aviso.");
+export const useDeleteAlert = () => useAlertMutation(deleteAlert, "Aviso removido.", "Não foi possível remover o aviso.");

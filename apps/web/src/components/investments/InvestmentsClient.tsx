@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Download, FileText, LineChart, Plus, Table2 } from "lucide-react";
+import { ArrowLeftRight, Download, FileText, LineChart, Plus, Table2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 import { apiErrorMessage } from "@/lib/api-error";
@@ -50,11 +50,11 @@ const IncomePanel = dynamic(() => import("./IncomePanel").then((m) => m.IncomePa
 const CARDS: DashboardCardSpec[] = [
   { id: "hero", label: "Evolução", defaultSpan: 8, minSpan: 6 },
   { id: "alloc", label: "Alocação", defaultSpan: 4, minSpan: 3 },
+  { id: "review", label: "Destaques", defaultSpan: 12, minSpan: 3 },
   { id: "positions", label: "Ativos", defaultSpan: 12, minSpan: 8 },
   { id: "benchmark", label: "Comparação com o mercado", defaultSpan: 8, minSpan: 6 },
   { id: "risk", label: "Risco", defaultSpan: 4, minSpan: 3 },
-  { id: "income", label: "Proventos", defaultSpan: 4, minSpan: 3 },
-  { id: "review", label: "Destaques", defaultSpan: 4, minSpan: 3 },
+  { id: "income", label: "Proventos", defaultSpan: 8, minSpan: 4 },
   { id: "lookthrough", label: "Por dentro dos fundos", defaultSpan: 4, minSpan: 3 },
 ];
 const PERIOD_TEXT: Record<PerformancePeriod, string> = { "1m": "em 1 mês", "3m": "em 3 meses", "6m": "em 6 meses", "1y": "em 1 ano", "2y": "em 2 anos", max: "desde o começo" };
@@ -138,7 +138,6 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
       {note && <dd className="text-[12.5px] text-[var(--text-muted)]">{note}</dd>}
     </div>
   );
-  const pick = <span className="text-[12.5px] text-[var(--text-muted)]">Escolha uma carteira para adicionar</span>;
 
   if (!portfoliosLoading && all.length === 0) return (
     <div className="min-h-[60vh] flex items-center justify-center p-6">
@@ -151,12 +150,18 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
     <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <HolderFilter value={holder} onChange={setHolder} />
-        <div className="min-w-0 max-w-full"><PortfolioPicker portfolios={portfolios} activeId={activeId} showAll={canShowAll} onChange={setChosen} /></div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {consolidated && <span className="hidden xl:block">{pick}</span>}
+        <div className="min-w-0 max-w-full max-md:order-last max-md:w-full"><PortfolioPicker portfolios={portfolios} activeId={activeId} showAll={canShowAll} onChange={setChosen} /></div>
+        <div className="ml-auto hidden md:flex items-center gap-2">
           <Button variant="ghost" onClick={() => setDialog("portfolio")}>Nova carteira</Button>
-          <Button variant="secondary" disabled={!activeId || consolidated || positions.length === 0} onClick={() => { setTxPosition(null); setDialog("transaction"); }}><ArrowLeftRight size={16} aria-hidden /> Movimentação</Button>
-          <Button variant="secondary" disabled={!activeId || consolidated} onClick={() => setDialog("position")}><Plus size={16} aria-hidden /> Ativo</Button>
+          <Button variant="secondary" disabled={positions.length === 0} onClick={() => { setTxPosition(null); setDialog("transaction"); }}><ArrowLeftRight size={16} aria-hidden /> Movimentação</Button>
+          <Button variant="secondary" disabled={!activeId} onClick={() => setDialog("position")}><Plus size={16} aria-hidden /> Ativo</Button>
+        </div>
+        <div className="ml-auto md:hidden">
+          <Menu trigger={<Button variant="secondary"><Plus size={16} aria-hidden /> Adicionar</Button>}>
+            {positions.length > 0 && <MenuItem icon={ArrowLeftRight} onSelect={() => { setTxPosition(null); setDialog("transaction"); }}>Movimentação</MenuItem>}
+            {activeId && <MenuItem icon={LineChart} onSelect={() => setDialog("position")}>Ativo</MenuItem>}
+            <MenuItem icon={Wallet} onSelect={() => setDialog("portfolio")}>Nova carteira</MenuItem>
+          </Menu>
         </div>
       </div>
       {customize && <CustomizeBar hidden={layout.hiddenCards} onRestore={layout.restore} onReset={layout.reset} />}
@@ -185,7 +190,7 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
                   </div>
                   <div className="mt-5 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
                     <span>
-                      {gain ? <>Rendeu <b className={`font-semibold tabular-nums ${gain.amount >= 0 ? "text-[var(--accent)]" : "text-[var(--danger)]"}`}>{gain.amount >= 0 ? "" : "−"}{money(Math.abs(gain.amount))}</b> <span className="text-[var(--text-secondary)]">{PERIOD_TEXT[period]}{vsCdi !== null && vsCdi > 0 && `, ${formatPercent(vsCdi, 0)} do CDI`}</span></> : <span className="text-[var(--text-secondary)]">Evolução</span>}
+                      {gain ? <>Rendeu <b className={`font-semibold tabular-nums ${gain.amount >= 0 ? "text-[var(--accent)]" : "text-[var(--danger)]"}`}>{gain.amount >= 0 ? "" : "-"}{money(Math.abs(gain.amount))}</b> <span className="text-[var(--text-secondary)]">{PERIOD_TEXT[period]}{vsCdi !== null && vsCdi > 0 && `, ${formatPercent(vsCdi, 0)} do CDI`}</span></> : <span className="text-[var(--text-secondary)]">Evolução</span>}
                     </span>
                     <Segmented ariaLabel="Período" value={period} onChange={setPeriod} options={PERIODS} />
                   </div>
@@ -211,10 +216,10 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
                   isLoading={isLoading}
                   onAddTransaction={(p) => { setTxPosition(p); setDialog("transaction"); }}
                   onManage={setManaging}
-                  toolbar={!consolidated && positions.length > 0 && (
+                  toolbar={positions.length > 0 && (
                     <Menu trigger={<Button size="sm" variant="secondary"><Download size={15} aria-hidden /> Exportar</Button>}>
                       <MenuItem icon={FileText} onSelect={() => setDialog("report")}>Exportar relatório</MenuItem>
-                      <MenuItem icon={Table2} onSelect={exportCsv}>Planilha CSV</MenuItem>
+                      {!consolidated && <MenuItem icon={Table2} onSelect={exportCsv}>Planilha CSV</MenuItem>}
                     </Menu>
                   )}
                 />
@@ -250,10 +255,10 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
       )}
 
       {dialog === "portfolio" && <PortfolioModal onCreated={setChosen} onClose={() => setDialog(null)} />}
-      {dialog === "position" && activeId && <AddPositionModal portfolioId={activeId} onClose={() => setDialog(null)} />}
+      {dialog === "position" && activeId && <AddPositionModal portfolios={portfolios} portfolioId={consolidated ? null : activeId} onClose={() => setDialog(null)} />}
       {dialog === "transaction" && <NewTransactionModal positions={positions} defaultPositionId={txPosition?.position_id} onClose={() => { setDialog(null); setTxPosition(null); }} />}
       {managing && <ManagePositionModal position={managing} onClose={() => setManaging(null)} />}
-      {dialog === "report" && <ExportReportModal month={new Date().toLocaleDateString("sv-SE").slice(0, 7)} origin="investments" defaultPortfolioIds={activeId ? [activeId] : []} onClose={() => setDialog(null)} />}
+      {dialog === "report" && <ExportReportModal month={new Date().toLocaleDateString("sv-SE").slice(0, 7)} origin="investments" defaultPortfolioIds={consolidated ? portfolios.map((p) => p.id) : activeId ? [activeId] : []} onClose={() => setDialog(null)} />}
     </div>
   );
 }

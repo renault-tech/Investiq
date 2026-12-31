@@ -7,6 +7,7 @@ from decimal import Decimal
 from fpdf import FPDF
 
 from src.shared import clock
+from src.shared.decimal_utils import format_brl
 from src.reports.charts import grouped_bar_chart, horizontal_bar_chart, line_chart
 
 _NAVY = (10, 25, 47)  # #0A192F — matches the web app's institutional navy
@@ -32,15 +33,6 @@ _ASSET_TYPE_LABELS = {
     "fixed_income_br": "Renda Fixa",
     "other": "Outros",
 }
-
-
-def _fmt_brl(value: Decimal) -> str:
-    """R$ 1.234,56 — Brazilian thousands/decimal separators."""
-    quantized = value.quantize(Decimal("0.01"))
-    sign = "-" if quantized < 0 else ""
-    whole, _, cents = f"{abs(quantized):.2f}".partition(".")
-    grouped = f"{int(whole):,}".replace(",", ".")
-    return f"{sign}R$ {grouped},{cents}"
 
 
 def _fmt_pct(fraction: Decimal) -> str:
@@ -169,9 +161,9 @@ def generate_monthly_report_pdf(
             expense = finance_summary["expense"]
             net = finance_summary["net"]
             pdf.stat_row([
-                ("Receitas", _fmt_brl(income), _ACCENT),
-                ("Despesas", _fmt_brl(expense), _DANGER),
-                ("Saldo", _fmt_brl(net), _ACCENT if net >= 0 else _DANGER),
+                ("Receitas", format_brl(income), _ACCENT),
+                ("Despesas", format_brl(expense), _DANGER),
+                ("Saldo", format_brl(net), _ACCENT if net >= 0 else _DANGER),
             ])
 
             monthly_series = finance_summary.get("monthly_series") or []
@@ -218,7 +210,7 @@ def generate_monthly_report_pdf(
                     for cat in by_category:
                         row = table.row()
                         row.cell(_latin1(str(cat["category_name"])))
-                        row.cell(_fmt_brl(cat["value"]))
+                        row.cell(format_brl(cat["value"]))
                         row.cell(_fmt_pct(cat["pct"]))
             else:
                 pdf.set_font("helvetica", "I", 9)
@@ -241,9 +233,9 @@ def generate_monthly_report_pdf(
         total_pnl = sum((p["total_pnl_absolute"] for p in portfolios), Decimal("0"))
         total_pnl_pct = (total_pnl / total_invested) if total_invested > 0 else Decimal("0")
         pdf.stat_row([
-            ("Total investido", _fmt_brl(total_invested), _NAVY),
-            ("Valor de mercado", _fmt_brl(total_market_value), _NAVY),
-            ("P&L", f"{_fmt_brl(total_pnl)} ({_fmt_pct(total_pnl_pct)})", _ACCENT if total_pnl >= 0 else _DANGER),
+            ("Total investido", format_brl(total_invested), _NAVY),
+            ("Valor de mercado", format_brl(total_market_value), _NAVY),
+            ("Resultado", f"{format_brl(total_pnl)} ({_fmt_pct(total_pnl_pct)})", _ACCENT if total_pnl >= 0 else _DANGER),
         ])
 
         pdf.set_font("helvetica", "B", 9)
@@ -252,15 +244,15 @@ def generate_monthly_report_pdf(
             col_widths=(60, 45, 45, 40), text_align=("LEFT", "RIGHT", "RIGHT", "RIGHT")
         ) as table:
             header = table.row()
-            for text in ("Carteira", "Investido", "Valor atual", "P&L"):
+            for text in ("Carteira", "Investido", "Valor atual", "Resultado"):
                 header.cell(text)
             pdf.set_font("helvetica", "", 9)
             for p in portfolios:
                 row = table.row()
                 row.cell(_latin1(str(p["portfolio_name"])))
-                row.cell(_fmt_brl(p["total_invested_brl"]))
-                row.cell(_fmt_brl(p["total_market_value_brl"]))
-                row.cell(f"{_fmt_brl(p['total_pnl_absolute'])} ({_fmt_pct(p['total_pnl_percent'] / 100)})")
+                row.cell(format_brl(p["total_invested_brl"]))
+                row.cell(format_brl(p["total_market_value_brl"]))
+                row.cell(f"{format_brl(p['total_pnl_absolute'])} ({_fmt_pct(p['total_pnl_percent'] / 100)})")
 
         if include_charts:
             # Alocação somada entre as carteiras selecionadas: é a exposição

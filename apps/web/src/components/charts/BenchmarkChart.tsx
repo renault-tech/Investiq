@@ -1,171 +1,87 @@
 "use client";
 
 import { useState } from "react";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ReferenceLine,
-  ResponsiveContainer,
-} from "recharts";
-import { BenchmarkPoint } from "@/lib/portfolio-api";
-
-interface BenchmarkChartProps {
-  data: BenchmarkPoint[];
-}
-
-function formatDateShort(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
-}
-
-function formatPctValue(value: number): string {
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
-}
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { formatBR, formatDay, monthLabel, monthTicks } from "@/lib/dates";
+import { formatPercent } from "@/lib/number-format";
+import type { BenchmarkPoint } from "@/lib/portfolio-api";
 
 type SeriesKey = "portfolio_pct" | "cdi_pct" | "ibov_pct" | "nasdaq_pct" | "sp500_pct";
 
-// Paleta categórica fixa (--chart-*, globals.css) — deliberadamente
-// independente de --accent, que é personalizável em Configurações e colidia
-// visualmente com o --accent-2 fixo que o CDI usava antes (ambos liam como
-// "azul" quando o usuário escolhia a cor de destaque azul). "Carteira" vem
-// primeiro e não pode ser ocultada — é a linha de referência de tudo mais.
-const SERIES: { key: SeriesKey; label: string; color: string; toggleable: boolean }[] = [
-  { key: "portfolio_pct", label: "Carteira", color: "var(--chart-portfolio)", toggleable: false },
-  { key: "cdi_pct", label: "CDI", color: "var(--chart-cdi)", toggleable: true },
-  { key: "ibov_pct", label: "Ibovespa", color: "var(--chart-ibov)", toggleable: true },
-  { key: "nasdaq_pct", label: "Nasdaq", color: "var(--chart-nasdaq)", toggleable: true },
-  { key: "sp500_pct", label: "S&P 500", color: "var(--chart-sp500)", toggleable: true },
+/** Cores fixas (--chart-*), separadas do acento que a pessoa escolhe em
+ *  Configurações: a cor segue a série, não a posição na lista. */
+const SERIES: { key: SeriesKey; label: string; color: string }[] = [
+  { key: "portfolio_pct", label: "Carteira", color: "var(--chart-portfolio)" },
+  { key: "cdi_pct", label: "CDI", color: "var(--chart-cdi)" },
+  { key: "ibov_pct", label: "Ibovespa", color: "var(--chart-ibov)" },
+  { key: "nasdaq_pct", label: "Nasdaq", color: "var(--chart-nasdaq)" },
+  { key: "sp500_pct", label: "S&P 500", color: "var(--chart-sp500)" },
 ];
+const TICK = { fontSize: 12, fill: "var(--text-muted)" };
 
-const DEFAULT_VISIBLE: SeriesKey[] = ["portfolio_pct", "cdi_pct", "ibov_pct"];
+export function BenchmarkChart({ data }: { data: BenchmarkPoint[] }) {
+  const [visible, setVisible] = useState<Set<SeriesKey>>(new Set(["portfolio_pct", "cdi_pct", "ibov_pct"]));
+  const toggle = (key: SeriesKey) => setVisible((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; });
 
-function BenchmarkTooltip({
-  active,
-  payload,
-  label,
-  visible,
-}: {
-  active?: boolean;
-  payload?: { dataKey: string; value: number }[];
-  label?: string;
-  visible: Set<SeriesKey>;
-}) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2 shadow-[var(--shadow)] text-xs space-y-0.5">
-      <p className="font-semibold text-[var(--text-primary)]">{label ? formatDateShort(label) : ""}</p>
-      {SERIES.filter((s) => visible.has(s.key)).map((s) => {
-        const point = payload.find((p) => p.dataKey === s.key);
-        if (point === undefined || point.value === null || point.value === undefined) return null;
-        return (
-          <p key={s.key} className="text-[var(--text-secondary)]">
-            <span className="inline-block w-2 h-2 rounded-sm mr-1.5" style={{ backgroundColor: s.color }} />
-            {s.label}: <span className="tabular-nums text-[var(--text-primary)]">{formatPctValue(point.value)}</span>
-          </p>
-        );
-      })}
-    </div>
-  );
-}
-
-export function BenchmarkChart({ data }: BenchmarkChartProps) {
-  const [visible, setVisible] = useState<Set<SeriesKey>>(new Set(DEFAULT_VISIBLE));
-
-  const toggle = (key: SeriesKey) => {
-    setVisible((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const points = data.map((p) => ({
-    ...p,
-    portfolio_pct: Number(p.portfolio_pct),
-    cdi_pct: p.cdi_pct === null ? null : Number(p.cdi_pct),
-    ibov_pct: p.ibov_pct === null ? null : Number(p.ibov_pct),
-    nasdaq_pct: p.nasdaq_pct === null ? null : Number(p.nasdaq_pct),
-    sp500_pct: p.sp500_pct === null ? null : Number(p.sp500_pct),
-  }));
+  const available = SERIES.filter((s) => data.some((p) => p[s.key] !== null));
+  const shown = available.filter((s) => visible.has(s.key));
+  const last = data.at(-1);
+  const long = new Set(data.map((p) => p.date.slice(0, 7))).size > 3;
 
   return (
     <div className="h-full flex flex-col">
-      {/* Comparar com: legenda clicável — "Carteira" é sempre a referência e
-          não pode ser ocultada; os demais benchmarks ligam/desligam. */}
-      <div className="flex flex-wrap items-center gap-1.5 pb-2.5">
-        <span className="text-[11px] text-[var(--text-muted)] mr-0.5">Comparar com:</span>
-        {SERIES.map((s) => {
-          const isVisible = visible.has(s.key);
+      <div className="flex flex-wrap items-center gap-2 pb-3" role="group" aria-label="Séries do gráfico">
+        {available.map((s) => {
+          const on = visible.has(s.key);
+          const end = last?.[s.key];
           return (
             <button
               key={s.key}
               type="button"
-              disabled={!s.toggleable}
+              // A carteira é a referência de tudo: não desliga.
+              disabled={s.key === "portfolio_pct"}
               onClick={() => toggle(s.key)}
-              aria-pressed={isVisible}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] border transition-colors ${
-                s.toggleable ? "cursor-pointer" : "cursor-default"
-              } ${
-                isVisible
-                  ? "border-[var(--border-strong)] text-[var(--text-primary)]"
-                  : "border-[var(--border)] text-[var(--text-muted)] opacity-50"
-              }`}
+              aria-pressed={on}
+              className={`h-8 px-3 rounded-full inline-flex items-center gap-2 text-[12.5px] border transition-colors ${on ? "border-[var(--border-strong)] bg-[var(--surface-2)] text-[var(--text-primary)]" : "border-[var(--border)] text-[var(--text-secondary)] enabled:hover:text-[var(--text-primary)]"}`}
             >
-              <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
+              <span aria-hidden className="w-2.5 h-2.5 rounded-full border-2" style={{ borderColor: s.color, background: on ? s.color : "transparent" }} />
               {s.label}
+              {on && end != null && <span className="tabular-nums font-medium">{formatPercent(end, 1, { signed: true })}</span>}
             </button>
           );
         })}
       </div>
       <div className="flex-1 min-h-0">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
+          <LineChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="var(--grid-line)" vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickFormatter={formatDateShort}
-              tick={{ fontSize: 11, fill: "var(--text-muted)" }}
-              tickLine={false}
-              axisLine={{ stroke: "var(--border)" }}
-              minTickGap={48}
+            <XAxis dataKey="date" ticks={long ? monthTicks(data.map((p) => p.date)) : undefined} tickFormatter={(d: string) => (long ? monthLabel(d.slice(0, 7), { short: true }) : formatDay(d.slice(0, 10)))} tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={long ? 4 : 36} />
+            <YAxis tickFormatter={(v: number) => formatPercent(v, 0)} tick={TICK} tickLine={false} axisLine={false} width={48} tickCount={5} />
+            <ReferenceLine y={0} stroke="var(--border-strong)" />
+            <Tooltip
+              cursor={{ stroke: "var(--border-strong)" }}
+              content={({ active, payload }) => {
+                const p = active ? (payload?.[0]?.payload as BenchmarkPoint | undefined) : undefined;
+                if (!p) return null;
+                return (
+                  <div className="glass-pop rounded-[12px] px-3.5 py-2.5 text-[12.5px] flex flex-col gap-1">
+                    <b className="font-semibold">{formatBR(p.date.slice(0, 10))}</b>
+                    {shown.map((s) => p[s.key] != null && (
+                      <span key={s.key} className="flex items-center gap-2">
+                        <span aria-hidden className="w-2 h-2 rounded-full" style={{ background: s.color }} />
+                        <span className="text-[var(--text-secondary)]">{s.label}</span>
+                        <span className="ml-auto pl-5 tabular-nums font-medium">{formatPercent(p[s.key]!, 1, { signed: true })}</span>
+                      </span>
+                    ))}
+                  </div>
+                );
+              }}
             />
-            <YAxis
-              tickFormatter={(v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%`}
-              tick={{ fontSize: 11, fill: "var(--text-muted)" }}
-              tickLine={false}
-              axisLine={false}
-              width={48}
-            />
-            <ReferenceLine y={0} stroke="var(--border)" strokeWidth={1} />
-            <Tooltip content={<BenchmarkTooltip visible={visible} />} />
-            {SERIES.filter((s) => visible.has(s.key)).map((s) => (
-              <Line
-                key={s.key}
-                type="monotone"
-                dataKey={s.key}
-                name={s.label}
-                stroke={s.color}
-                strokeWidth={2}
-                dot={false}
-                isAnimationActive={false}
-                activeDot={{ r: 4 }}
-                connectNulls
-              />
-            ))}
+            {shown.map((s) => <Line key={s.key} type="monotone" dataKey={s.key} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} connectNulls />)}
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="pt-1.5 text-[11px] text-[var(--text-muted)]">
-        Retorno ponderado pelo tempo (TWR): aportes e saques durante o período não afetam a
-        linha da carteira, então a comparação com CDI/Ibovespa reflete só a performance dos
-        investimentos.
-      </p>
+      <p className="pt-2 text-[12.5px] text-[var(--text-muted)]">Aportes e retiradas não entram na linha da carteira: ela mostra só o rendimento.</p>
     </div>
   );
 }

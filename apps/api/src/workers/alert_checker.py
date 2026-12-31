@@ -15,7 +15,14 @@ from src.config import settings
 from src.database import AsyncSessionLocal
 from src.portfolio.models import PriceAlert, Asset
 from src.notifications.models import Notification
+from src.shared.decimal_utils import format_brl
 from src.workers.locking import acquire_lock_or_proceed
+
+# Preço com quatro casas ("38.5000") é formato de banco, não de aviso.
+def _price_text(value, currency: str) -> str:
+    text = format_brl(value)
+    return text if currency == "BRL" else text.replace("R$", "US$")
+
 
 _ALERT_LABEL = {"price_above": "subiu acima de", "price_below": "caiu abaixo de"}
 
@@ -81,8 +88,8 @@ async def alert_checker_job() -> None:
                 notifications.append(Notification(
                     user_id=alert.user_id,
                     type="price_alert",
-                    title=f"{asset.ticker} {_ALERT_LABEL[alert.alert_type]} {threshold}",
-                    body=f"Preço atual: {price}",
+                    title=f"{asset.ticker} {_ALERT_LABEL[alert.alert_type]} {_price_text(threshold, asset.currency)}",
+                    body=f"Agora está em {_price_text(price, asset.currency)}.",
                 ))
 
         # Persist state BEFORE publishing — prevents duplicate notifications on partial failure

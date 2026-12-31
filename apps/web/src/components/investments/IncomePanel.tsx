@@ -43,7 +43,7 @@ export function IncomePanel({ portfolioIds }: { portfolioIds: string[] }) {
   const loading = queries.some((q) => q.isLoading);
 
   return (
-    <div>
+    <div className="@container">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[14px] font-semibold">Proventos</h2>
         <Segmented ariaLabel="Ano" value={year} onChange={setYear} options={[thisYear - 1, thisYear].map((y) => ({ value: String(y), label: String(y) }))} />
@@ -51,13 +51,14 @@ export function IncomePanel({ portfolioIds }: { portfolioIds: string[] }) {
       {loading ? <Skeleton className="h-56 mt-4" /> : total === 0 && byAsset.length === 0 ? (
         <div className="py-6"><EmptyState size="sm" icon={Coins} title={`Nenhum provento em ${year}`} description="Lance dividendos e rendimentos pelo menu de cada ativo." /></div>
       ) : (
-        <>
-          <p className="mt-2 text-[22px] font-semibold tracking-[-.02em] tabular-nums">{mask(formatBRL(total))}</p>
-          <div className="h-[180px] mt-2">
+        <div className="grid gap-x-8 gap-y-5 mt-2 @2xl:grid-cols-[1.5fr_1fr]">
+          <div>
+          <p className="text-[22px] font-semibold tracking-[-.02em] tabular-nums">{mask(formatBRL(total))}</p>
+          <div className="h-[220px] mt-2">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={months} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
                 <CartesianGrid stroke="var(--grid-line)" vertical={false} />
-                <XAxis dataKey="month" tickFormatter={(m: string) => monthLabel(m, { short: true }).slice(0, 3)} tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} interval="preserveStartEnd" minTickGap={2} />
+                <XAxis dataKey="month" tickFormatter={(m: string) => monthLabel(m, { short: true }).slice(0, 3)} tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={6} />
                 <YAxis tickFormatter={(v: number) => mask(formatBRLCompact(v).replace(/ /g, "\u00a0"))} tick={TICK} tickLine={false} axisLine={false} width={64} tickCount={4} />
                 <Tooltip cursor={{ fill: "var(--surface-2)" }} content={({ active, payload }) => {
                   const p = active ? (payload?.[0]?.payload as { month: string; amount: number } | undefined) : undefined;
@@ -67,9 +68,10 @@ export function IncomePanel({ portfolioIds }: { portfolioIds: string[] }) {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          </div>
           {byAsset.length > 0 && (
-            <>
-              <p className="mt-4 text-[12.5px] text-[var(--text-secondary)]">Últimos 12 meses, e quanto isso rendeu sobre o que você pagou</p>
+            <div>
+              <p className="text-[12.5px] text-[var(--text-secondary)]">Últimos 12 meses, e quanto isso rendeu sobre o que você pagou</p>
               <ul className="mt-1 divide-y divide-[var(--border)]">
                 {byAsset.slice(0, 6).map(([ticker, a]) => (
                   <li key={ticker} className="flex items-center gap-3 py-2 text-[13.5px] tabular-nums">
@@ -79,9 +81,9 @@ export function IncomePanel({ portfolioIds }: { portfolioIds: string[] }) {
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

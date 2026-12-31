@@ -144,7 +144,7 @@ export function PositionsTable({ positions, isLoading, onAddTransaction, onManag
                     {held ? <>{mask(formatBRL(p.market_value_brl))}{foreign && <span className="block text-[12.5px] font-normal text-[var(--text-muted)]">{mask(formatCurrencyExact(p.market_value_native, p.currency))}</span>}</> : muted}
                   </td>
                   <td>
-                    {held && !isFixed(p) ? <span className={color(p.pnl_absolute)}>{p.pnl_absolute >= 0 ? "+" : "−"}{mask(formatBRL(Math.abs(p.pnl_absolute)))}<span className="block text-[12.5px]">{formatPercent(p.pnl_percent, 1, { signed: true })}</span></span> : muted}
+                    {held && !isFixed(p) ? <span className={color(p.pnl_absolute)}>{p.pnl_absolute >= 0 ? "+" : "-"}{mask(formatBRL(Math.abs(p.pnl_absolute)))}<span className="block text-[12.5px]">{formatPercent(p.pnl_percent, 1, { signed: true })}</span></span> : muted}
                   </td>
                   <td className="w-[148px]">
                     {held || p.target_weight != null ? (

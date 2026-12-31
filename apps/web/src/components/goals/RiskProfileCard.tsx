@@ -1,103 +1,52 @@
 "use client";
 
-import { ShieldCheck } from "lucide-react";
-import { useSettings, usePatchSettings } from "@/hooks/useSettings";
+import { Check } from "lucide-react";
+import { usePatchSettings, useSettings } from "@/hooks/useSettings";
 import type { AllocationSlice } from "@/lib/portfolio-api";
 
 const PROFILES = [
-  { value: "conservador", label: "Conservador", riskPct: 20, blurb: "Prioriza estabilidade — a maior parte em renda fixa/caixa." },
-  { value: "moderado", label: "Moderado", riskPct: 50, blurb: "Equilíbrio entre estabilidade e crescimento." },
-  { value: "arrojado", label: "Arrojado", riskPct: 80, blurb: "Prioriza crescimento — tolera mais oscilação no curto prazo." },
+  { value: "conservador", label: "Conservador", risk: 20, text: "Quero estabilidade, mesmo rendendo menos." },
+  { value: "moderado", label: "Moderado", risk: 50, text: "Aceito alguma oscilação para crescer." },
+  { value: "arrojado", label: "Arrojado", risk: 80, text: "Aguento quedas grandes pensando no longo prazo." },
 ] as const;
+const SAFE = new Set(["cash", "fixed_income_br"]);
 
-// Mesmo agrupamento usado em Visão Geral (RISK_ASSET_TYPES) pra separar
-// ativos de risco de renda fixa/caixa — mantém os dois lugares consistentes
-// sem depender de um enum novo no backend.
-const RISK_ASSET_TYPES = new Set(["stock", "stock_br", "stock_us", "fii", "reit", "etf", "crypto", "commodity"]);
-
-function realRiskPct(allocation: AllocationSlice[]): number | null {
-  if (allocation.length === 0) return null;
-  const total = allocation.reduce((s, a) => s + Number(a.value), 0);
-  if (total <= 0) return null;
-  const risk = allocation.filter((a) => RISK_ASSET_TYPES.has(a.asset_type)).reduce((s, a) => s + Number(a.value), 0);
-  return (risk / total) * 100;
-}
-
-interface RiskProfileCardProps {
-  allocation: AllocationSlice[];
-  /** Sem o cartão próprio (borda/sombra/padding) — para quando o pai já
-   * embrulha isto num DashboardCard da grade ajustável (Metas). */
-  bare?: boolean;
-}
-
-/** Perfil de risco declarado (persistido em Configurações) comparado com a
- * alocação real da carteira consolidada. Os percentuais-alvo por perfil são
- * uma referência didática comum (não uma recomendação personalizada de um
- * profissional certificado) — dito explicitamente no rodapé do card. */
-export function RiskProfileCard({ allocation, bare = false }: RiskProfileCardProps) {
+/** Perfil declarado ao lado da carteira real. Os percentuais por perfil são uma
+ *  referência didática, e o card diz isso. */
+export function RiskProfileCard({ allocation }: { allocation: AllocationSlice[] }) {
   const { data: settings } = useSettings();
-  const patchMutation = usePatchSettings();
-  const selected = PROFILES.find((p) => p.value === settings?.risk_profile) ?? null;
-  const real = realRiskPct(allocation);
+  const patch = usePatchSettings();
+  const selected = PROFILES.find((p) => p.value === settings?.risk_profile);
+  const total = allocation.reduce((s, a) => s + a.value, 0);
+  const real = total > 0 ? (allocation.filter((a) => !SAFE.has(a.asset_type)).reduce((s, a) => s + a.value, 0) / total) * 100 : null;
+  const gap = selected && real !== null ? real - selected.risk : null;
 
   return (
-    <section className={bare ? "" : "border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}>
-      <div className="flex items-center gap-2 mb-1">
-        <ShieldCheck size={16} className="text-[var(--accent)]" />
-        <div className="text-sm font-semibold text-[var(--text-primary)]">Seu perfil</div>
+    <div className="h-full flex flex-col">
+      <h2 className="text-[14px] font-semibold">Seu perfil</h2>
+      <div className="flex flex-col gap-2 mt-4" role="radiogroup" aria-label="Perfil de risco">
+        {PROFILES.map((p) => {
+          const active = selected?.value === p.value;
+          return (
+            <button key={p.value} type="button" role="radio" aria-checked={active} disabled={patch.isPending} onClick={() => patch.mutate({ risk_profile: p.value })}
+              className={`flex items-center gap-3 px-4 py-3 rounded-[12px] border text-left transition-colors ${active ? "border-[var(--accent)] bg-[var(--glow)]" : "border-[var(--border)] hover:border-[var(--border-strong)]"}`}>
+              <span className="flex-1"><span className="block text-[13.5px] font-medium">{p.label}</span><span className="block text-[12.5px] text-[var(--text-secondary)] mt-0.5">{p.text}</span></span>
+              {active && <Check size={17} className="text-[var(--accent)]" aria-hidden />}
+            </button>
+          );
+        })}
       </div>
-      <div className="text-[11.5px] text-[var(--text-secondary)] mb-4">
-        Escolha o perfil que melhor descreve sua tolerância a risco
-      </div>
-
-      {/* Opções empilhadas (uma por linha) em vez de três caixinhas espremidas
-          lado a lado — o texto de cada perfil cabe numa linha e o card não
-          fica com a metade de baixo vazia. */}
-      <div className="flex flex-col gap-2">
-        {PROFILES.map((p) => (
-          <button
-            key={p.value}
-            onClick={() => patchMutation.mutate({ risk_profile: p.value })}
-            disabled={patchMutation.isPending}
-            className="w-full px-3.5 py-3 rounded-[11px] text-left transition-colors disabled:opacity-60 hover:border-[var(--border-strong)]"
-            style={{
-              background: selected?.value === p.value ? "var(--glow)" : "var(--surface-2)",
-              border: `1px solid ${selected?.value === p.value ? "var(--accent)" : "var(--border)"}`,
-            }}
-          >
-            <div className="text-[12.5px] font-semibold" style={{ color: selected?.value === p.value ? "var(--accent)" : "var(--text-primary)" }}>
-              {p.label}
-            </div>
-            <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{p.blurb}</div>
-          </button>
-        ))}
-      </div>
-
-      {selected && (
-        <div className="mt-5 pt-4 border-t border-[var(--border)] space-y-3">
-          <div>
-            <div className="flex justify-between text-[11px] text-[var(--text-secondary)] mb-1">
-              <span>Alvo do perfil — ativos de risco</span>
-              <span className="tabular-nums">{selected.riskPct}%</span>
-            </div>
-            <div className="h-2 rounded-full bg-[var(--surface-2)] overflow-hidden">
-              <div className="h-full rounded-full" style={{ width: `${selected.riskPct}%`, background: "var(--text-muted)" }} />
-            </div>
+      {selected && real !== null && gap !== null && (
+        <div className="mt-6">
+          <div className="flex items-baseline justify-between text-[13px]"><span className="text-[var(--text-secondary)]">Em renda variável</span><span className="font-semibold tabular-nums">{Math.round(real)}%</span></div>
+          <div className="relative h-2 rounded-full bg-[var(--surface-3)] mt-2">
+            <span className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)]" style={{ width: `${real}%` }} />
+            <span className="absolute -top-1 h-4 w-0.5 rounded bg-[var(--text-primary)]" style={{ left: `${selected.risk}%` }} />
           </div>
-          <div>
-            <div className="flex justify-between text-[11px] text-[var(--text-secondary)] mb-1">
-              <span>Sua carteira hoje — ativos de risco</span>
-              <span className="tabular-nums">{real != null ? `${Math.round(real)}%` : "—"}</span>
-            </div>
-            <div className="h-2 rounded-full bg-[var(--surface-2)] overflow-hidden">
-              <div className="h-full rounded-full" style={{ width: `${real ?? 0}%`, background: "var(--accent)" }} />
-            </div>
-          </div>
-          <p className="text-[11px] text-[var(--text-muted)] pt-1">
-            Percentuais-alvo são uma referência educativa por perfil — não substituem orientação de um profissional certificado.
-          </p>
+          <p className="text-[13px] mt-3">{Math.abs(gap) <= 10 ? "Sua carteira combina com o perfil." : gap > 0 ? "Sua carteira arrisca mais do que o perfil sugere." : "Sua carteira arrisca menos do que o perfil permite."}</p>
         </div>
       )}
-    </section>
+      <p className="mt-auto pt-4 text-[12.5px] text-[var(--text-muted)]">{selected ? `Referência para ${selected.label.toLowerCase()}: cerca de ${selected.risk}%. ` : ""}Serve de estudo, não é recomendação.</p>
+    </div>
   );
 }

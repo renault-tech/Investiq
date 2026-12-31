@@ -9,7 +9,7 @@ import { ASSET_CLASSES, suggestAssetType } from "@/lib/asset-type-suggest";
 import { formatBR, todayISO } from "@/lib/dates";
 import { formatPlain } from "@/lib/money";
 import { parseBRNumber, parseBRQuantity, sanitizeNumericInput } from "@/lib/number-format";
-import { addPosition, createTransaction } from "@/lib/portfolio-api";
+import { addPosition, createTransaction, type Portfolio } from "@/lib/portfolio-api";
 import { Button } from "@/components/ui/Button";
 import { DateField } from "@/components/ui/DateField";
 import { Input } from "@/components/ui/Input";
@@ -26,7 +26,9 @@ function syntheticTicker(name: string): string {
   return `CX-${slug}`.slice(0, 20);
 }
 
-export function AddPositionModal({ portfolioId, onClose }: { portfolioId: string; onClose: () => void }) {
+/** Sem `portfolioId` (vendo todas as carteiras), a pessoa escolhe para onde vai. */
+export function AddPositionModal({ portfolios, portfolioId: current, onClose }: { portfolios: Portfolio[]; portfolioId: string | null; onClose: () => void }) {
+  const [portfolioId, setPortfolioId] = useState(current ?? portfolios[0]?.id ?? "");
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<Kind>("market");
   const [ticker, setTicker] = useState("");
@@ -74,7 +76,7 @@ export function AddPositionModal({ portfolioId, onClose }: { portfolioId: string
     onSettled: () => invalidatePortfolios(queryClient),
   });
 
-  const ready = !!identity && !targetError && !!date;
+  const ready = !!portfolioId && !!identity && !targetError && !!date;
 
   return (
     <Modal
@@ -89,6 +91,8 @@ export function AddPositionModal({ portfolioId, onClose }: { portfolioId: string
     >
       <form id="position-form" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate(); }}>
         <Segmented block size="md" ariaLabel="Tipo de investimento" value={kind} onChange={setKind} options={[{ value: "market", label: "Bolsa e cripto" }, { value: "fixed_income", label: "Renda fixa" }, { value: "cash", label: "Reserva" }]} />
+
+        {!current && <Select label="Carteira" value={portfolioId} onChange={setPortfolioId} options={portfolios.map((p) => ({ value: p.id, label: p.name, hint: p.holder ?? undefined }))} />}
 
         {market ? (
           <>

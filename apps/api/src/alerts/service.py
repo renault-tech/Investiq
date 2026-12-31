@@ -62,6 +62,10 @@ async def update_alert(
     for field, value in updates.items():
         if value is not None:
             setattr(alert, field, value)
+    # Religar (ou mudar o preço) é pedir um novo aviso: sem isto o alerta que já
+    # disparou ficava marcado e nunca mais tocava.
+    if alert.is_active and (updates.get("is_active") or updates.get("threshold") is not None):
+        alert.triggered_at = None
     await db.commit()
     await db.refresh(alert)
     asset_result = await db.execute(select(Asset).where(Asset.id == alert.asset_id))

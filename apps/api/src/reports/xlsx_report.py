@@ -158,7 +158,7 @@ def _portfolios_sheet(wb: Workbook, portfolios: list[dict], *, include_charts: b
         _autosize(ws)
         return
 
-    row = _write_header(ws, row, ["Carteira", "Investido", "Valor atual", "P&L", "P&L %"])
+    row = _write_header(ws, row, ["Carteira", "Investido", "Valor atual", "Resultado", "Resultado %"])
     first_data_row = row
     for p in portfolios:
         ws.cell(row=row, column=1, value=p["portfolio_name"])

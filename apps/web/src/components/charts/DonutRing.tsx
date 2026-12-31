@@ -26,7 +26,8 @@ export function DonutRing({ segments, size = 132, strokeWidth = 16, trackColor =
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={className} style={{ transform: "rotate(-90deg)" }}>
       <circle cx={cx} cy={cy} r={r} fill="none" stroke={trackColor} strokeWidth={strokeWidth} />
       {segments.map((seg, i) => {
-        const len = Math.max(0, seg.fraction) * circumference;
+        // Vão de 2px entre fatias. Ponta arredondada avançava sobre a vizinha.
+        const len = Math.max(0.5, Math.max(0, seg.fraction) * circumference - (segments.length > 1 ? 2 : 0));
         const gap = circumference - len;
         const offset = -cumulative * circumference;
         cumulative += seg.fraction;
@@ -41,7 +42,7 @@ export function DonutRing({ segments, size = 132, strokeWidth = 16, trackColor =
             strokeWidth={strokeWidth}
             strokeDasharray={`${len.toFixed(1)} ${gap.toFixed(1)}`}
             strokeDashoffset={offset.toFixed(1)}
-            strokeLinecap="round"
+            strokeLinecap={segments.length > 1 ? "butt" : "round"}
             className="animate-ring"
             style={{ animationDelay: `${i * 0.12}s` }}
           />

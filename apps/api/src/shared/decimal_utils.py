@@ -50,3 +50,12 @@ def round_financial(value: Decimal, places: int = 2) -> Decimal:
     """Round to financial display precision."""
     quantizer = Decimal("0.1") ** places
     return value.quantize(quantizer, rounding=ROUND_HALF_UP)
+
+
+def format_brl(value: Decimal) -> str:
+    """R$ 1.234,56 — para textos que a pessoa lê."""
+    quantized = value.quantize(Decimal("0.01"))
+    sign = "-" if quantized < 0 else ""
+    whole, _, cents = f"{abs(quantized):.2f}".partition(".")
+    grouped = f"{int(whole):,}".replace(",", ".")
+    return f"{sign}R$ {grouped},{cents}"

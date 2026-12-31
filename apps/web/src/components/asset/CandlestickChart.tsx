@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   createChart,
   CandlestickSeries,
@@ -12,37 +12,33 @@ import {
 } from "lightweight-charts";
 import { useTheme } from "next-themes";
 import { Bar, AssetIndicators } from "@/lib/market-api";
-import { IndicatorState } from "./IndicatorToggle";
+import { formatBR } from "@/lib/dates";
+import { formatTickerPrice } from "@/lib/market-instruments";
+import { formatPercent } from "@/lib/number-format";
+import { BAND_COLOR, EMA_COLORS, MACD_COLORS, RSI_COLOR, SMA_COLORS, type ChartLayers } from "./chart-colors";
 
-// Cores de candles/overlays (mesmos tokens semânticos do app)
-const UP_COLOR = "#059669";
-const DOWN_COLOR = "#EF4444";
-const SMA_COLORS: Record<number, string> = { 20: "#7C3AED", 50: "#D97706", 200: "#0891B2" };
-const EMA_COLOR = "#DB2777";
-const BOLLINGER_COLOR = "#64748B";
-const MACD_COLOR = "#2563EB";
-const MACD_SIGNAL_COLOR = "#D97706";
-const RSI_COLOR = "#7C3AED";
+const UP_COLOR = "#0FA37F";
+const DOWN_COLOR = "#E5484D";
 
 interface CandlestickChartProps {
+  ticker: string;
   bars: Bar[];
   indicators?: AssetIndicators;
-  state: IndicatorState;
+  layers: ChartLayers;
 }
 
 function toTime(iso: string): UTCTimestamp {
   return Math.floor(new Date(iso).getTime() / 1000) as UTCTimestamp;
 }
 
-export function CandlestickChart({ bars, indicators, state }: CandlestickChartProps) {
+export function CandlestickChart({ ticker, bars, indicators, layers }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const { resolvedTheme } = useTheme();
 
-  const paneCount = useMemo(
-    () => 1 + (state.rsi ? 1 : 0) + (state.macd ? 1 : 0),
-    [state.rsi, state.macd]
-  );
+  // A vela sob o cursor, lida em texto acima do gráfico.
+  const [hovered, setHovered] = useState<number | null>(null);
+  const paneCount = 1 + (layers.rsi ? 1 : 0) + (layers.macd ? 1 : 0);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -51,19 +47,25 @@ export function CandlestickChart({ bars, indicators, state }: CandlestickChartPr
     const styles = getComputedStyle(document.documentElement);
     const textMuted = styles.getPropertyValue("--text-muted").trim() || "#94A3B8";
     const border = styles.getPropertyValue("--border").trim() || "#E2E8F0";
+    const grid = styles.getPropertyValue("--grid-line").trim() || border;
 
     const chart = createChart(container, {
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: textMuted,
+        fontFamily: getComputedStyle(container).fontFamily,
+        fontSize: 12,
         panes: { separatorColor: border, separatorHoverColor: border },
       },
       grid: {
-        vertLines: { color: border, style: 1 },
-        horzLines: { color: border, style: 1 },
+        vertLines: { visible: false },
+        horzLines: { color: grid },
       },
-      rightPriceScale: { borderColor: border },
+      localization: { locale: "pt-BR", priceFormatter: (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: v >= 10000 ? 0 : 2, minimumFractionDigits: v >= 10000 ? 0 : 2 }) },
+      rightPriceScale: { borderVisible: false },
       timeScale: { borderColor: border, timeVisible: false },
+      handleScroll: { mouseWheel: false, vertTouchDrag: false },
+      handleScale: { mouseWheel: false },
       autoSize: true,
       crosshair: { mode: 0 },
     });
@@ -126,25 +128,25 @@ export function CandlestickChart({ bars, indicators, state }: CandlestickChartPr
 
     // Overlays no pane principal
     if (indicators) {
-      if (state.sma) {
+      if (layers.sma) {
         for (const series of indicators.sma) {
-          addLine(series.points, SMA_COLORS[series.period] ?? "#64748B", 0, 1);
+          addLine(series.points, SMA_COLORS[series.period] ?? BAND_COLOR, 0, 1);
         }
       }
-      if (state.ema) {
+      if (layers.ema) {
         for (const series of indicators.ema) {
-          addLine(series.points, EMA_COLOR, 0, 1);
+          addLine(series.points, EMA_COLORS[series.period] ?? BAND_COLOR, 0, 1);
         }
       }
-      if (state.bollinger) {
-        addLine(indicators.bollinger.map((p) => ({ date: p.date, value: p.upper })), BOLLINGER_COLOR, 0, 1, 2);
-        addLine(indicators.bollinger.map((p) => ({ date: p.date, value: p.middle })), BOLLINGER_COLOR, 0, 1, 0);
-        addLine(indicators.bollinger.map((p) => ({ date: p.date, value: p.lower })), BOLLINGER_COLOR, 0, 1, 2);
+      if (layers.bollinger) {
+        addLine(indicators.bollinger.map((p) => ({ date: p.date, value: p.upper })), BAND_COLOR, 0, 1, 2);
+        addLine(indicators.bollinger.map((p) => ({ date: p.date, value: p.middle })), BAND_COLOR, 0, 1, 0);
+        addLine(indicators.bollinger.map((p) => ({ date: p.date, value: p.lower })), BAND_COLOR, 0, 1, 2);
       }
 
       // Panes secundários
       let nextPane = 1;
-      if (state.rsi) {
+      if (layers.rsi) {
         const rsiPane = nextPane++;
         const rsiSeries = addLine(
           indicators.rsi.map((p) => ({ date: p.date, value: p.rsi })),
@@ -154,7 +156,7 @@ export function CandlestickChart({ bars, indicators, state }: CandlestickChartPr
         rsiSeries.createPriceLine({ price: 70, color: textMuted, lineWidth: 1, lineStyle: 2, title: "70" });
         rsiSeries.createPriceLine({ price: 30, color: textMuted, lineWidth: 1, lineStyle: 2, title: "30" });
       }
-      if (state.macd) {
+      if (layers.macd) {
         const macdPane = nextPane++;
         const histSeries = chart.addSeries(
           HistogramSeries,
@@ -170,8 +172,8 @@ export function CandlestickChart({ bars, indicators, state }: CandlestickChartPr
               color: (p.histogram as number) >= 0 ? `${UP_COLOR}99` : `${DOWN_COLOR}99`,
             }))
         );
-        addLine(indicators.macd.map((p) => ({ date: p.date, value: p.macd })), MACD_COLOR, macdPane, 1);
-        addLine(indicators.macd.map((p) => ({ date: p.date, value: p.signal })), MACD_SIGNAL_COLOR, macdPane, 1);
+        addLine(indicators.macd.map((p) => ({ date: p.date, value: p.macd })), MACD_COLORS.line, macdPane, 1);
+        addLine(indicators.macd.map((p) => ({ date: p.date, value: p.signal })), MACD_COLORS.signal, macdPane, 1);
       }
 
       // Pane principal maior que os secundários
@@ -182,25 +184,41 @@ export function CandlestickChart({ bars, indicators, state }: CandlestickChartPr
       }
     }
 
+    const indexByTime = new Map(bars.map((b, i) => [toTime(b.date), i]));
+    chart.subscribeCrosshairMove((e) => setHovered(e.time === undefined ? null : indexByTime.get(e.time as UTCTimestamp) ?? null));
     chart.timeScale().fitContent();
 
     return () => {
       chart.remove();
       chartRef.current = null;
     };
-  }, [bars, indicators, state, resolvedTheme]);
+  }, [ticker, bars, indicators, layers, resolvedTheme]);
+
+  const index = hovered !== null && hovered < bars.length ? hovered : bars.length - 1;
+  const bar = bars[index];
+  const previous = bars[index - 1];
+  const change = previous?.close ? (bar.close / previous.close - 1) * 100 : null;
+  const price = (v: number) => formatTickerPrice(ticker, v);
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full"
-      style={{ height: 360 + (paneCount - 1) * 110 }}
-      role="img"
-      aria-label={
-        bars.length
-          ? `Gráfico de candles com ${bars.length} períodos; último fechamento ${bars[bars.length - 1].close}`
-          : "Gráfico de candles sem dados"
-      }
-    />
+    <div>
+      {bar && (
+        <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[12.5px] tabular-nums text-[var(--text-secondary)] mb-2 min-h-5">
+          <span className="text-[var(--text-primary)] font-medium">{formatBR(bar.date.slice(0, 10))}</span>
+          <span>Abertura {price(bar.open)}</span>
+          <span>Máxima {price(bar.high)}</span>
+          <span>Mínima {price(bar.low)}</span>
+          <span>Fechamento <b className="font-medium text-[var(--text-primary)]">{price(bar.close)}</b></span>
+          {change !== null && <span style={{ color: change >= 0 ? "var(--accent)" : "var(--danger)" }}>{formatPercent(change, 2, { signed: true })}</span>}
+        </div>
+      )}
+      <div
+        ref={containerRef}
+        className="w-full"
+        style={{ height: 400 + (paneCount - 1) * 120 }}
+        role="img"
+        aria-label={`Gráfico de velas de ${ticker} com ${bars.length} pregões. Último fechamento ${price(bars[bars.length - 1]?.close ?? 0)}`}
+      />
+    </div>
   );
 }

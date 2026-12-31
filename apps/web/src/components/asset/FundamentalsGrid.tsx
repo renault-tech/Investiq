@@ -1,68 +1,46 @@
 "use client";
 
-import { AssetFundamentals } from "@/lib/market-api";
-import { formatBRLCompact } from "@/components/charts/chartTheme";
+import { formatTickerPrice, tickerCurrency } from "@/lib/market-instruments";
+import type { AssetFundamentals } from "@/lib/market-api";
+import { formatPercent } from "@/lib/number-format";
+import { Panel } from "@/components/ui/Panel";
+import { Skeleton } from "@/components/ui/Skeleton";
 
-interface FundamentalsGridProps {
-  fundamentals?: AssetFundamentals;
-  isLoading: boolean;
-}
+const ratio = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+/** As fontes devolvem fração (0,065); acima de 1 já veio em porcentagem. */
+const percent = (v: number) => formatPercent(Math.abs(v) <= 1 ? v * 100 : v, 1);
 
-function fmtRatio(value: number | null): string | null {
-  if (value === null) return null;
-  return value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
-}
-
-function fmtPctFraction(value: number | null): string | null {
-  if (value === null) return null;
-  // fontes retornam fração (0.065) — valores > 1 já vieram em %
-  const pct = Math.abs(value) <= 1 ? value * 100 : value;
-  return `${pct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
-}
-
-export function FundamentalsGrid({ fundamentals, isLoading }: FundamentalsGridProps) {
-  const cells: { label: string; value: string | null }[] = [
-    { label: "P/L", value: fmtRatio(fundamentals?.p_l ?? null) },
-    { label: "P/VP", value: fmtRatio(fundamentals?.p_vp ?? null) },
-    { label: "Dividend Yield", value: fmtPctFraction(fundamentals?.dividend_yield ?? null) },
-    { label: "ROE", value: fmtPctFraction(fundamentals?.roe ?? null) },
-    { label: "Margem líquida", value: fmtPctFraction(fundamentals?.net_margin ?? null) },
-    { label: "LPA", value: fmtRatio(fundamentals?.lpa ?? null) },
-    { label: "VPA", value: fmtRatio(fundamentals?.vpa ?? null) },
-    {
-      label: "Valor de mercado",
-      value: fundamentals?.market_cap != null ? formatBRLCompact(fundamentals.market_cap) : null,
-    },
-    {
-      label: "Máx. 52 sem.",
-      value: fundamentals?.week52_high != null ? fmtRatio(fundamentals.week52_high) : null,
-    },
-    {
-      label: "Mín. 52 sem.",
-      value: fundamentals?.week52_low != null ? fmtRatio(fundamentals.week52_low) : null,
-    },
+export function FundamentalsGrid({ ticker, fundamentals: f, isLoading }: { ticker: string; fundamentals?: AssetFundamentals; isLoading: boolean }) {
+  const price = (v: number) => formatTickerPrice(ticker, v);
+  const compact = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: tickerCurrency(ticker), notation: "compact", maximumFractionDigits: 1 });
+  const rows: [string, string, number | null | undefined, (v: number) => string][] = [
+    ["Preço sobre lucro", "P/L", f?.p_l, ratio],
+    ["Preço sobre patrimônio", "P/VP", f?.p_vp, ratio],
+    ["Dividendos em 12 meses", "DY", f?.dividend_yield, percent],
+    ["Retorno sobre patrimônio", "ROE", f?.roe, percent],
+    ["Margem líquida", "", f?.net_margin, percent],
+    ["Lucro por ação", "LPA", f?.lpa, price],
+    ["Patrimônio por ação", "VPA", f?.vpa, price],
+    ["Valor de mercado", "", f?.market_cap, compact],
+    ["Máxima em 52 semanas", "", f?.week52_high, price],
+    ["Mínima em 52 semanas", "", f?.week52_low, price],
   ];
+  const known = rows.filter(([, , v]) => v != null);
 
   return (
-    <div>
-      <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">Fundamentos</h3>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {cells.map((cell) => (
-          <div
-            key={cell.label}
-            className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card-sm)] p-3"
-          >
-            <p className="text-xs text-[var(--text-muted)]">{cell.label}</p>
-            {isLoading ? (
-              <div className="h-5 w-16 mt-1 rounded bg-[var(--surface-2)] animate-pulse" />
-            ) : (
-              <p className={`text-sm tabular-nums mt-1 ${cell.value ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"}`}>
-                {cell.value ?? "indisponível"}
-              </p>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
+    <Panel title="Fundamentos">
+      {isLoading ? <div className="flex flex-col gap-3">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-5" />)}</div> : known.length === 0 ? (
+        <p className="text-[13.5px] text-[var(--text-secondary)]">A fonte de dados não traz fundamentos deste ativo.</p>
+      ) : (
+        <dl className="divide-y divide-[var(--border)] -my-2">
+          {known.map(([label, short, value, format]) => (
+            <div key={label} className="flex items-baseline justify-between gap-3 py-2 text-[13.5px]">
+              <dt className="text-[var(--text-secondary)]">{label}{short && <span className="text-[12.5px] text-[var(--text-muted)]"> {short}</span>}</dt>
+              <dd className="font-medium tabular-nums">{format(value as number)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Panel>
   );
 }

@@ -6,19 +6,20 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
 
 from decimal import Decimal
 
-from src.reports.pdf_report import _fmt_brl, _fmt_pct, generate_monthly_report_pdf
+from src.shared.decimal_utils import format_brl
+from src.reports.pdf_report import _fmt_pct, generate_monthly_report_pdf
 
 
-def test_fmt_brl_uses_ptbr_separators():
-    assert _fmt_brl(Decimal("1234.56")) == "R$ 1.234,56"
+def test_format_brl_uses_ptbr_separators():
+    assert format_brl(Decimal("1234.56")) == "R$ 1.234,56"
 
 
-def test_fmt_brl_negative():
-    assert _fmt_brl(Decimal("-42.10")) == "-R$ 42,10"
+def test_format_brl_negative():
+    assert format_brl(Decimal("-42.10")) == "-R$ 42,10"
 
 
-def test_fmt_brl_small_value_no_thousands_separator():
-    assert _fmt_brl(Decimal("9.99")) == "R$ 9,99"
+def test_format_brl_small_value_no_thousands_separator():
+    assert format_brl(Decimal("9.99")) == "R$ 9,99"
 
 
 def test_fmt_pct_uses_ptbr_decimal_comma():

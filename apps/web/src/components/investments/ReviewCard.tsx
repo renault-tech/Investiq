@@ -42,11 +42,11 @@ export function ReviewCard({ positions }: { positions: PositionSummary[] }) {
 
   return (
     <div>
-      <h2 className="text-[14px] font-semibold">Destaques</h2>
-      {rows.length === 0 ? <p className="mt-3 text-[13.5px] text-[var(--text-secondary)]">Com dois ou mais ativos, os destaques da carteira aparecem aqui.</p> : (
-        <dl className="mt-2 divide-y divide-[var(--border)]">
+      <h2 className="sr-only">Destaques</h2>
+      {rows.length === 0 ? <p className="text-[13.5px] text-[var(--text-secondary)]">Com dois ou mais ativos, os destaques da carteira aparecem aqui.</p> : (
+        <dl className="grid gap-x-8 gap-y-4 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
           {rows.map((r) => (
-            <div key={r.label} className="flex items-center justify-between gap-4 py-3">
+            <div key={r.label} className="flex items-center justify-between gap-3">
               <dt className="min-w-0"><span className="block text-[13.5px]">{r.label}</span><span className="block text-[12.5px] text-[var(--text-muted)] truncate">{r.note}</span></dt>
               <dd className={`text-[15px] font-semibold tabular-nums ${r.tone === "bad" ? "text-[var(--danger)]" : r.tone === "good" ? "text-[var(--accent)]" : ""}`}>{r.value}</dd>
             </div>

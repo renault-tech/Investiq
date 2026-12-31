@@ -122,7 +122,7 @@ export function Sidebar() {
                   <>
                     <span className="flex-1 min-w-0">
                       <span className="block text-[13px] font-medium truncate leading-tight">{user.full_name ?? user.email}</span>
-                      <span className="block text-[12px] text-[var(--text-muted)] capitalize leading-tight">{user.plan}</span>
+                      {user.full_name && <span className="block text-[12px] text-[var(--text-muted)] truncate leading-tight">{user.email}</span>}
                     </span>
                     <ChevronsUpDown size={14} aria-hidden className="text-[var(--text-muted)] flex-shrink-0" />
                   </>

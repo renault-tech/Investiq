@@ -3,7 +3,7 @@
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatBRLCompact } from "@/components/charts/chartTheme";
 import { useMask } from "@/hooks/useMask";
-import { formatBR, formatDay, monthLabel } from "@/lib/dates";
+import { formatBR, formatDay, monthLabel, monthTicks } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import type { WorthPoint } from "@/lib/net-worth";
 
@@ -14,13 +14,12 @@ export function WorthChart({ points }: { points: WorthPoint[] }) {
   const mask = useMask();
   const months = new Set(points.map((p) => p.date.slice(0, 7))).size;
   const long = months > 3;
-  // Um rótulo por mês em períodos longos, pelo primeiro registro do mês.
-  const ticks = long ? points.filter((p, i) => i > 0 && p.date.slice(0, 7) !== points[i - 1].date.slice(0, 7)).map((p) => p.date) : undefined;
+  const ticks = long ? monthTicks(points.map((p) => p.date)) : undefined;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <ComposedChart data={points} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
         <CartesianGrid stroke="var(--grid-line)" vertical={false} />
-        <XAxis dataKey="date" ticks={ticks} tickFormatter={(d: string) => (long ? monthLabel(d.slice(0, 7), { short: true }) : formatDay(d.slice(0, 10)))} tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={36} />
+        <XAxis dataKey="date" ticks={ticks} tickFormatter={(d: string) => (long ? monthLabel(d.slice(0, 7), { short: true }) : formatDay(d.slice(0, 10)))} tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={long ? 4 : 36} />
         <YAxis domain={["auto", "auto"]} tickFormatter={(v: number) => mask(nb(formatBRLCompact(v)))} tick={TICK} tickLine={false} axisLine={false} width={72} tickCount={4} />
         <Tooltip
           cursor={{ stroke: "var(--border-strong)" }}

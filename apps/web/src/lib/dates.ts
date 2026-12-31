@@ -59,6 +59,14 @@ export function formatDay(iso: string): string {
 }
 
 /** Hoje, ontem, amanhã; perto disso, "em 5 dias"; senão a data. */
+/** Primeiro registro de cada mês, em passo constante, para no máximo `max`
+ *  rótulos no eixo. Sem isso o gráfico pula meses sem padrão. */
+export function monthTicks(dates: string[], max = 7): string[] {
+  const firsts = dates.filter((d, i) => i > 0 && d.slice(0, 7) !== dates[i - 1].slice(0, 7));
+  const step = Math.max(1, Math.ceil(firsts.length / max));
+  return firsts.filter((_, i) => i % step === 0);
+}
+
 export function relativeDay(iso: string): string {
   const diff = Math.round((fromISODate(iso).getTime() - fromISODate(todayISO()).getTime()) / 86_400_000);
   if (diff === 0) return "hoje";

@@ -67,7 +67,7 @@ export function formatBRLExact(value: number): string {
 
 /** Para valores em moeda estrangeira (ex.: patrimônio internacional em USD). */
 export function formatCurrencyExact(value: number, currency: string): string {
-  return value.toLocaleString("en-US", {
+  return value.toLocaleString("pt-BR", {
     style: "currency",
     currency,
     minimumFractionDigits: 2,
