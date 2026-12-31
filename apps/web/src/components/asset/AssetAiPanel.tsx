@@ -12,7 +12,7 @@ export function AssetAiPanel({ text, streaming }: AssetAiPanelProps) {
   if (text === null && !streaming) return null;
 
   return (
-    <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
+    <div className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
       <div className="flex items-center gap-2 mb-3">
         <Sparkles size={16} className="text-[var(--accent)]" />
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">Análise inteligente</h3>

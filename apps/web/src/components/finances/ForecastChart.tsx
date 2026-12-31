@@ -1,148 +1,75 @@
 "use client";
 
-import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { ForecastMonth } from "@/lib/forecast-api";
-import { formatBRL, formatBRLCompact } from "@/components/charts/chartTheme";
+import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { ForecastMonth } from "@/lib/forecast-api";
+import { formatBRLCompact } from "@/components/charts/chartTheme";
+import { useMask } from "@/hooks/useMask";
+import { monthLabel } from "@/lib/dates";
+import { formatBRL } from "@/lib/money";
 
-const INCOME_COLOR = "var(--accent)";
-const EXPENSE_COLOR = "var(--danger)";
-const BALANCE_COLOR = "var(--accent-2)";
+const TICK = { fontSize: 12, fill: "var(--text-muted)" };
+const nb = (s: string) => s.replace(/ /g, "\u00a0");
 
-function formatMonth(month: string): string {
-  const [year, mon] = month.split("-");
-  const names = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-  return `${names[Number(mon) - 1]}/${year.slice(2)}`;
-}
-
-interface Props {
-  months: ForecastMonth[];
-  negativeFrom: string | null;
-}
-
-export function ForecastChart({ months, negativeFrom }: Props) {
+/** Saldo no fim de cada mês; embaixo, o que entra e o que sai. Os dois não
+ *  dividem o mesmo eixo: perto do saldo, o movimento do mês some. */
+export function ForecastChart({ months, negativeFrom }: { months: ForecastMonth[]; negativeFrom: string | null }) {
+  const mask = useMask();
+  const money = (v: number) => mask(formatBRL(v));
   const data = months.map((m) => ({
-    ...m,
-    committed_income: Number(m.committed_income),
-    committed_expense: Number(m.committed_expense),
-    estimated_income: Number(m.estimated_income),
-    estimated_expense: Number(m.estimated_expense),
-    balance_committed: Number(m.balance_committed),
-    balance_realistic: Number(m.balance_realistic),
+    month: m.month,
+    income: Number(m.committed_income) + Number(m.estimated_income),
+    expense: Number(m.committed_expense) + Number(m.estimated_expense),
+    balance: Number(m.balance_realistic),
+    estimatedIncome: Number(m.estimated_income),
+    estimatedExpense: Number(m.estimated_expense),
   }));
+  const hasNegative = data.some((d) => d.balance < 0);
+  const color = hasNegative ? "var(--danger)" : "var(--accent)";
+  const step = data.length > 8 ? 2 : 1;
 
   return (
     <div className="h-full flex flex-col">
       <div className="flex-1 min-h-0">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 8 }} barGap={2}>
-            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-            <XAxis
-              dataKey="month"
-              tickFormatter={formatMonth}
-              tick={{ fontSize: 11, fill: "var(--text-muted)" }}
-              tickLine={false}
-              axisLine={{ stroke: "var(--border)" }}
-            />
-            <YAxis
-              tickFormatter={(v: number) => formatBRLCompact(v)}
-              tick={{ fontSize: 11, fill: "var(--text-muted)" }}
-              tickLine={false}
-              axisLine={false}
-              width={64}
-            />
-            <ReferenceLine y={0} stroke="var(--border-strong)" />
-            {negativeFrom && (
-              <ReferenceLine
-                x={negativeFrom}
-                stroke="var(--danger)"
-                strokeDasharray="4 3"
-                label={{ value: "saldo negativo", position: "insideTopLeft", fontSize: 10, fill: "var(--danger)" }}
-              />
-            )}
+          <AreaChart data={data} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="var(--grid-line)" vertical={false} />
+            <XAxis dataKey="month" tick={false} tickLine={false} axisLine={{ stroke: "var(--border)" }} height={1} scale="band" />
+            <YAxis tickFormatter={(v: number) => mask(nb(formatBRLCompact(v)))} tick={TICK} tickLine={false} axisLine={false} width={74} tickCount={5} domain={[(min: number) => (min < 0 ? min * 1.1 : 0), "auto"]} />
+            {hasNegative && <ReferenceLine y={0} stroke="var(--border-strong)" />}
+            {negativeFrom && <ReferenceLine x={negativeFrom} stroke="var(--danger)" strokeDasharray="4 3" />}
             <Tooltip
-              cursor={{ fill: "var(--border)", opacity: 0.3 }}
-              content={({ active, payload, label }) => {
-                if (!active || !payload?.length) return null;
-                const point = payload[0]?.payload as (typeof data)[number] | undefined;
-                if (!point) return null;
+              cursor={{ stroke: "var(--border-strong)" }}
+              content={({ active, payload }) => {
+                const p = active ? (payload?.[0]?.payload as (typeof data)[number] | undefined) : undefined;
+                if (!p) return null;
+                const line = (label: string, value: number, note?: number) => (
+                  <div className="flex justify-between gap-6">
+                    <span className="text-[var(--text-secondary)]">{label}{note ? <span className="block text-[12px] text-[var(--text-muted)]">{money(note)} estimados</span> : null}</span>
+                    <span className="tabular-nums font-medium">{money(value)}</span>
+                  </div>
+                );
                 return (
-                  <div className="bg-[var(--surface)] border border-[var(--border)] rounded-md px-3 py-2 shadow-sm text-xs space-y-0.5">
-                    <p className="font-semibold text-[var(--text-primary)]">{formatMonth(String(label))}</p>
-                    <p className="text-[var(--text-secondary)]">
-                      Receitas conhecidas:{" "}
-                      <span className="font-mono text-[var(--text-primary)]">{formatBRL(point.committed_income)}</span>
-                    </p>
-                    <p className="text-[var(--text-secondary)]">
-                      Despesas conhecidas:{" "}
-                      <span className="font-mono text-[var(--text-primary)]">{formatBRL(point.committed_expense)}</span>
-                    </p>
-                    {(point.estimated_income > 0 || point.estimated_expense > 0) && (
-                      <>
-                        <p className="text-[var(--text-secondary)]">
-                          Receita estimada:{" "}
-                          <span className="font-mono text-[var(--text-primary)]">{formatBRL(point.estimated_income)}</span>
-                        </p>
-                        <p className="text-[var(--text-secondary)]">
-                          Despesa estimada:{" "}
-                          <span className="font-mono text-[var(--text-primary)]">{formatBRL(point.estimated_expense)}</span>
-                        </p>
-                      </>
-                    )}
-                    <p className="text-[var(--text-secondary)] pt-1 border-t border-[var(--border)] mt-1">
-                      Saldo projetado:{" "}
-                      <span className="font-mono text-[var(--text-primary)]">{formatBRL(point.balance_realistic)}</span>
-                    </p>
+                  <div className="glass-pop rounded-[12px] px-3.5 py-2.5 text-[12.5px] flex flex-col gap-1.5">
+                    <b className="font-semibold">{monthLabel(p.month)}</b>
+                    {line("Entradas", p.income, p.estimatedIncome)}
+                    {line("Saídas", p.expense, p.estimatedExpense)}
+                    {line("Saldo no fim do mês", p.balance)}
                   </div>
                 );
               }}
             />
-            <Bar dataKey="committed_income" stackId="income" name="Receita conhecida" fill={INCOME_COLOR} isAnimationActive={false} />
-            <Bar
-              dataKey="estimated_income" stackId="income" name="Receita estimada"
-              fill={INCOME_COLOR} fillOpacity={0.35} radius={[4, 4, 0, 0]} isAnimationActive={false}
-            />
-            <Bar dataKey="committed_expense" stackId="expense" name="Despesa conhecida" fill={EXPENSE_COLOR} isAnimationActive={false} />
-            <Bar
-              dataKey="estimated_expense" stackId="expense" name="Despesa estimada"
-              fill={EXPENSE_COLOR} fillOpacity={0.35} radius={[4, 4, 0, 0]} isAnimationActive={false}
-            />
-            <Line
-              type="monotone" dataKey="balance_committed" name="Saldo (só o conhecido)"
-              stroke={BALANCE_COLOR} strokeDasharray="4 3" strokeWidth={1.5} dot={false} isAnimationActive={false}
-            />
-            <Line
-              type="monotone" dataKey="balance_realistic" name="Saldo projetado"
-              stroke={BALANCE_COLOR} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false}
-            />
-          </ComposedChart>
+            <Area type="monotone" dataKey="balance" stroke={color} strokeWidth={2.25} fill={color} fillOpacity={0.1} dot={{ r: 4, fill: color, stroke: "var(--background)", strokeWidth: 2, fillOpacity: 1 }} activeDot={{ r: 5 }} isAnimationActive={false} />
+          </AreaChart>
         </ResponsiveContainer>
       </div>
-      <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-[var(--text-secondary)]">
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: INCOME_COLOR }} /> Receita conhecida
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm opacity-35" style={{ backgroundColor: INCOME_COLOR }} /> Receita estimada
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: EXPENSE_COLOR }} /> Despesa conhecida
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm opacity-35" style={{ backgroundColor: EXPENSE_COLOR }} /> Despesa estimada
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-3 h-0.5" style={{ backgroundColor: BALANCE_COLOR }} /> Saldo projetado
-        </span>
+      <div className="flex pt-2.5 pl-[74px] pr-2 text-[12.5px] tabular-nums" aria-hidden>
+        {data.map((d, i) => (
+          <div key={d.month} className={`flex-1 min-w-0 text-center whitespace-nowrap ${i % step ? "invisible lg:visible" : ""}`}>
+            <div className="text-[var(--text-primary)]">{monthLabel(d.month, { short: true })}</div>
+            <div className="hidden sm:block text-[var(--accent)]">+{mask(nb(formatBRLCompact(d.income)))}</div>
+            <div className="hidden sm:block text-[var(--text-secondary)]">−{mask(nb(formatBRLCompact(d.expense)))}</div>
+          </div>
+        ))}
       </div>
     </div>
   );

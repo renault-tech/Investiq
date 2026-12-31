@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { Popover } from "radix-ui";
 import Link from "next/link";
-import { AlertCircle, Clock, FileWarning, Inbox, Tag } from "lucide-react";
+import { AlertCircle, Clock, FileWarning, ListTodo, Tag } from "lucide-react";
 import { useActionCenter } from "@/hooks/useActions";
 import { formatBRLExact } from "@/components/charts/chartTheme";
 import { useMask } from "@/hooks/useMask";
 import { ActionKind } from "@/lib/actions-api";
+import { TOPBAR_BUTTON } from "./topbar-button";
 
 const KIND_ICON: Record<ActionKind, typeof Clock> = {
   bill_overdue: AlertCircle,
@@ -35,54 +37,42 @@ const KIND_COLOR: Record<ActionKind, string> = {
  * justamente a informação que o usuário veio buscar. */
 export function ActionCenterDropdown() {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const { data, isError } = useActionCenter();
   const mask = useMask();
-
-  useEffect(() => {
-    function onOutside(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onOutside);
-    return () => document.removeEventListener("mousedown", onOutside);
-  }, []);
 
   const count = data?.items.length ?? 0;
 
   return (
-    <div className="relative" ref={ref}>
-      {/* Pill rotulada "Ações N", como no design de referência: só o ícone
-          com um badge vermelho não dizia o que havia ali dentro. */}
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 h-[34px] px-2.5 rounded-[10px] text-[12.5px] font-medium transition-colors"
-        style={{
-          border: `1px solid ${count > 0 ? "color-mix(in srgb, var(--accent) 35%, transparent)" : "var(--border)"}`,
-          background: count > 0 ? "var(--glow)" : "var(--surface-2)",
-          color: count > 0 ? "var(--accent)" : "var(--text-secondary)",
-        }}
-        aria-label={`Central de ações${count > 0 ? ` (${count} pendências)` : ""}`}
-        aria-expanded={open}
-      >
-        <Inbox size={15} />
-        <span className="hidden md:inline">Ações</span>
-        {count > 0 && (
-          <span
-            data-badge
-            className="min-w-[17px] h-[17px] px-[4px] rounded-full text-[10px] font-semibold flex items-center justify-center"
-            style={{ background: "var(--accent)", color: "var(--on-accent)" }}
-          >
-            {count > 9 ? "9+" : count}
-          </span>
-        )}
-      </button>
-
-      {open && (
-        <div className="absolute right-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-lg z-50 max-h-[420px] flex flex-col">
-          <div className="flex items-center justify-between gap-2 p-3 border-b border-[var(--border)]">
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Central de ações</h3>
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button
+          className={`relative ${TOPBAR_BUTTON} ${open ? "bg-[var(--surface-2)] text-[var(--text-primary)]" : ""}`}
+          aria-label={`Central de ações${count > 0 ? ` (${count} pendências)` : ""}`}
+          title="Contas e faturas a resolver"
+        >
+          <ListTodo size={18} />
+          {count > 0 && (
+            <span
+              data-badge
+              className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full text-[11px] leading-none font-semibold flex items-center justify-center tabular-nums bg-[var(--accent)] text-[var(--on-accent)]"
+            >
+              {count > 9 ? "9+" : count}
+            </span>
+          )}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          data-panel="actions"
+          align="end"
+          sideOffset={8}
+          collisionPadding={10}
+          className="glass-pop animate-pop z-[80] w-[380px] max-w-[calc(100vw-20px)] max-h-[min(520px,var(--radix-popover-content-available-height))] rounded-[16px] flex flex-col outline-none"
+        >
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)]">
+            <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">A resolver</h3>
             {data && data.total_amount > 0 && (
-              <span className="text-xs font-mono text-[var(--danger)] shrink-0">
+              <span className="text-[13px] tabular-nums text-[var(--text-secondary)] shrink-0">
                 {mask(formatBRLExact(data.total_amount))} pendente
               </span>
             )}
@@ -91,7 +81,7 @@ export function ActionCenterDropdown() {
             {isError ? (
               <p className="p-6 text-center text-sm text-[var(--text-muted)]">Não foi possível carregar.</p>
             ) : !data || data.items.length === 0 ? (
-              <p className="p-6 text-center text-sm text-[var(--text-muted)]">Tudo em dia — nenhuma pendência.</p>
+              <p className="p-6 text-center text-sm text-[var(--text-muted)]">Tudo em dia. Nenhuma conta ou fatura pendente.</p>
             ) : (
               <ul className="divide-y divide-[var(--border)]">
                 {data.items.map((item) => {
@@ -101,15 +91,15 @@ export function ActionCenterDropdown() {
                       <Link
                         href={item.href}
                         onClick={() => setOpen(false)}
-                        className="flex gap-2.5 p-3 hover:bg-[var(--surface-2)] transition-colors"
+                        className="flex gap-3 px-4 py-3 hover:bg-[var(--surface-2)] transition-colors"
                       >
-                        <Icon size={15} className="mt-0.5 shrink-0" style={{ color: KIND_COLOR[item.kind] }} />
+                        <Icon size={17} className="mt-0.5 shrink-0" style={{ color: KIND_COLOR[item.kind] }} />
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-medium text-[var(--text-primary)] truncate">{item.title}</p>
-                          <p className="text-xs text-[var(--text-muted)] mt-0.5">{item.description}</p>
+                          <p className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">{item.title}</p>
+                          <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5">{item.description}</p>
                         </div>
                         {item.amount !== null && (
-                          <span className="text-xs font-mono text-[var(--text-secondary)] shrink-0">
+                          <span className="text-[13.5px] tabular-nums text-[var(--text-primary)] shrink-0">
                             {mask(formatBRLExact(item.amount))}
                           </span>
                         )}
@@ -120,8 +110,8 @@ export function ActionCenterDropdown() {
               </ul>
             )}
           </div>
-        </div>
-      )}
-    </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

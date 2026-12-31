@@ -2,59 +2,60 @@
 
 import Link from "next/link";
 import { CreditCard as CardIcon } from "lucide-react";
-import { useCards, useLatestInvoices } from "@/hooks/useCards";
-import { formatBRLExact } from "@/components/charts/chartTheme";
+import { useCards, useCardsOverview } from "@/hooks/useCards";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useMask } from "@/hooks/useMask";
-import { CATEGORICAL } from "@/components/charts/chartTheme";
+import { cardColor, plastic } from "@/lib/card-look";
+import { formatDay } from "@/lib/dates";
 import { matchesHolder } from "@/lib/holders";
+import { formatBRL } from "@/lib/money";
 
-/** Mesma fonte de dados do card de cartões visuais (Lote 9,
- * `useLatestInvoices`) — aqui como lista compacta dentro de Finanças, uma
- * barra de limite por cartão, no lugar do agregado único que "Fatura
- * atual" já mostra na Visão Geral. */
+/** Cartões do titular escolhido, em lista curta: o que falta pagar (ou a fatura
+ *  aberta) e quanto do limite está em uso. */
 export function CardsMiniList({ holder = "" }: { holder?: string }) {
-  const { data: cards = [], isLoading } = useCards();
-  // Só os cartões do titular escolhido no topo — antes aparecia o cartão da
-  // outra pessoa mesmo filtrando por "Mãe".
-  const activeCards = cards.filter((c) => c.is_active && matchesHolder(c.holder, holder));
-  const latestInvoiceByCard = useLatestInvoices(activeCards.map((c) => c.id));
+  const { data: all = [], isLoading } = useCards();
+  const { data: overview = [] } = useCardsOverview();
   const mask = useMask();
+  const cards = all.filter((c) => c.is_active && matchesHolder(c.holder, holder));
 
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
-        <div className="text-sm font-semibold text-[var(--text-primary)]">Cartões</div>
-        <Link href="/finances/cards" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Gerenciar</Link>
+        <h2 className="text-[14px] font-semibold">Cartões</h2>
+        <Link href="/finances/cards" className="text-[12.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] py-1">Ver faturas</Link>
       </div>
       {isLoading ? (
-        <div className="h-24 rounded bg-[var(--surface-3)] animate-pulse" />
-      ) : activeCards.length === 0 ? (
-        <EmptyState icon={CardIcon} title="Nenhum cartão cadastrado" />
+        <Skeleton className="h-24" />
+      ) : cards.length === 0 ? (
+        <EmptyState size="sm" icon={CardIcon} title="Nenhum cartão cadastrado" />
       ) : (
-        <ul className="flex flex-col gap-3.5">
-          {activeCards.slice(0, 3).map((c, i) => {
-            const invoice = latestInvoiceByCard.get(c.id);
-            const total = Number(invoice?.total_amount ?? 0);
-            const limit = Number(c.credit_limit ?? 0);
-            const pct = limit > 0 ? Math.min(100, (total / limit) * 100) : null;
+        <ul className="flex flex-col gap-1 -mx-2">
+          {cards.slice(0, 4).map((c) => {
+            const info = overview.find((o) => o.card_id === c.id);
+            const due = info?.due_invoice;
+            const pct = info && c.credit_limit ? Math.min(100, (info.limit_used / c.credit_limit) * 100) : null;
             return (
               <li key={c.id}>
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-6 rounded-md border border-[var(--border-strong)] flex-shrink-0" style={{ background: `linear-gradient(135deg, ${CATEGORICAL[i % CATEGORICAL.length]}, var(--surface-3))` }} />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[12.5px] font-medium truncate text-[var(--text-primary)]">{c.name}</div>
-                    <div className="text-[10.5px] text-[var(--text-muted)]">•••• {c.last4 ?? "----"}</div>
-                  </div>
-                  <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                    {invoice ? mask(formatBRLExact(total)) : "—"}
+                <Link href={`/finances/cards?card=${c.id}`} className="block rounded-[10px] px-2 py-2 hover:bg-[var(--surface-2)]">
+                  <span className="flex items-center gap-3">
+                    <span className="w-9 h-6 rounded-[5px] flex-shrink-0 border border-white/15" style={{ background: plastic(cardColor(c, all.indexOf(c))) }} aria-hidden />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[13px] font-medium truncate">{c.name}</span>
+                      <span className={`block text-[12px] ${due?.status === "overdue" ? "text-[var(--danger)]" : "text-[var(--text-muted)]"}`}>
+                        {!info ? "" : due
+                          ? `${due.status === "overdue" ? "venceu" : "vence"} em ${formatDay(due.due_date)}`
+                          : `aberta, fecha em ${formatDay(info.open_invoice.closing_date)}`}
+                      </span>
+                    </span>
+                    <span className="text-[13px] font-semibold tabular-nums">{info ? mask(formatBRL(due ? due.remaining : info.open_invoice.total)) : ""}</span>
                   </span>
-                </div>
-                {pct !== null && (
-                  <div className="h-[5px] rounded-full bg-[var(--surface-3)] overflow-hidden mt-2">
-                    <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "linear-gradient(90deg,var(--accent),var(--accent-2))" }} />
-                  </div>
-                )}
+                  {pct !== null && (
+                    <span className="block h-1 rounded-full bg-[var(--surface-3)] overflow-hidden mt-2" title={`${Math.round(pct)}% do limite em uso`}>
+                      <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: pct > 85 ? "var(--danger)" : "var(--accent)" }} />
+                    </span>
+                  )}
+                </Link>
               </li>
             );
           })}

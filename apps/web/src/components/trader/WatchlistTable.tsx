@@ -109,7 +109,7 @@ export function WatchlistTable({ selected, onSelect }: WatchlistTableProps) {
               >
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-semibold text-[var(--text-primary)]">{item.ticker}</div>
-                  <div className="text-[12px] font-mono tabular-nums text-[var(--text-secondary)]">{mask(formatPrice(item.price, item.currency))}</div>
+                  <div className="text-[12px] tabular-nums text-[var(--text-secondary)]">{mask(formatPrice(item.price, item.currency))}</div>
                 </div>
                 <div
                   className="flex items-center gap-0.5 text-[11.5px] flex-shrink-0"

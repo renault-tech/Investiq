@@ -1,153 +1,93 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2, Wallet } from "lucide-react";
-import { useBudgets, useUpsertBudget, useDeleteBudget } from "@/hooks/useBudgets";
+import { Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { useBudgets, useDeleteBudget, useUpsertBudget } from "@/hooks/useBudgets";
 import { useAccounts } from "@/hooks/useAccounts";
+import { useMask } from "@/hooks/useMask";
 import { useFinanceScopeStore } from "@/store/useFinanceScopeStore";
-import { FinanceCategory } from "@/lib/finance-api";
-import { formatBRLExact } from "@/components/charts/chartTheme";
-import { EmptyState } from "@/components/ui/EmptyState";
+import type { FinanceCategory } from "@/lib/finance-api";
 import { Button } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Input";
-import { parseBRNumber } from "@/lib/number-format";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { MoneyField } from "@/components/ui/MoneyField";
+import { Select } from "@/components/ui/Select";
+import { formatBRL } from "@/lib/money";
 
-interface BudgetsSectionProps {
-  categories: FinanceCategory[];
-  /** Sem o cartão próprio (borda/sombra/padding) — para quando o pai já
-   * embrulha isto num DashboardCard da grade ajustável (Finanças). */
-  bare?: boolean;
-  /** Título exibido — "Orçamentos" serve o uso genérico (Planejamento), mas
-   * quando o card mostra a barra por categoria (Finanças) o design de
-   * referência chama a seção de "Orçamento por categoria". */
-  title?: string;
-}
+const ICON = "w-8 h-8 inline-flex items-center justify-center rounded-[9px] text-[var(--text-muted)] hover:bg-[var(--surface-3)]";
 
-export function BudgetsSection({ categories, bare = false, title = "Orçamentos" }: BudgetsSectionProps) {
+/** Limite mensal por categoria. Cada conta tem os seus; sem conta escolhida,
+ *  valem os gerais. */
+export function BudgetsSection({ categories }: { categories: FinanceCategory[] }) {
+  const mask = useMask();
   const { data: budgets = [] } = useBudgets();
-  const upsertMutation = useUpsertBudget();
-  const deleteMutation = useDeleteBudget();
-  const activeAccountId = useFinanceScopeStore((s) => s.activeAccountId);
+  const upsert = useUpsertBudget();
+  const remove = useDeleteBudget();
+  const activeId = useFinanceScopeStore((s) => s.activeAccountId);
   const { data: accounts = [] } = useAccounts();
-  const activeAccount = accounts.find((a) => a.id === activeAccountId);
+  const account = accounts.find((a) => a.id === activeId);
 
-  const [showForm, setShowForm] = useState(false);
+  // "" = novo; id = editando aquela categoria; null = fechado.
+  const [editing, setEditing] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState("");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState<number | null>(null);
 
-  const budgetedCategoryIds = new Set(budgets.map((b) => b.category_id));
-  const availableCategories = categories.filter(
-    (c) => c.category_type === "expense" && c.is_active && !budgetedCategoryIds.has(c.id)
-  );
+  const used = new Set(budgets.map((b) => b.category_id));
+  const available = categories.filter((c) => c.category_type === "expense" && c.is_active && !used.has(c.id));
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const value = parseBRNumber(amount);
-    if (!categoryId || !value || value <= 0) return;
-    await upsertMutation.mutateAsync({ categoryId, amount: value });
-    setCategoryId("");
-    setAmount("");
-    setShowForm(false);
+  const open = (id: string, value: number | null) => { setEditing(id); setCategoryId(id); setAmount(value); };
+  const save = () => {
+    if (!categoryId || !amount || amount <= 0) return;
+    upsert.mutate({ categoryId, amount }, { onSuccess: () => setEditing(null) });
   };
 
-  return (
-    <div className={bare ? "" : "bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card-sm)] p-5 shadow-[var(--shadow)]"}>
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
-            <Wallet size={15} /> {title}
-          </h3>
-          {/* Cada carteira tem seus próprios tetos, então sem dizer de quem é
-              o teto exibido o número fica ambíguo ao trocar de carteira. */}
-          <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-            {activeAccount ? activeAccount.name : "Consolidado · todas as carteiras"}
-          </p>
+  const form = (
+    <form onSubmit={(e) => { e.preventDefault(); save(); }} className="flex flex-wrap items-end gap-2 py-3">
+      {editing === "" && (
+        <div className="flex-1 min-w-[160px]">
+          <Select label="Categoria" value={categoryId} onChange={setCategoryId} placeholder="Escolha" options={available.map((c) => ({ value: c.id, label: c.name }))} />
         </div>
-        {availableCategories.length > 0 && (
-          <button
-            onClick={() => setShowForm((v) => !v)}
-            className="flex items-center gap-1 py-1.5 text-xs text-[var(--accent)] hover:underline"
-          >
-            <Plus size={13} /> Novo orçamento
-          </button>
-        )}
-      </div>
-
-      {showForm && (
-        <form onSubmit={handleCreate} className="flex items-end gap-2 mb-4 pb-4 border-b border-[var(--border)]">
-          <Select
-            label="Categoria"
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="flex-1"
-          >
-            <option value="">Selecione</option>
-            {availableCategories.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </Select>
-          <Input
-            label="Valor mensal (R$)"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="0,00"
-            className="w-28 font-mono"
-          />
-          <Button type="submit" size="sm" loading={upsertMutation.isPending}>
-            Salvar
-          </Button>
-        </form>
       )}
+      <div className="w-40"><MoneyField label="Limite por mês" value={amount} onChange={setAmount} autoFocus={editing !== ""} /></div>
+      <Button type="submit" loading={upsert.isPending} disabled={!categoryId || !amount}>Salvar</Button>
+      <Button variant="ghost" onClick={() => setEditing(null)}>Cancelar</Button>
+    </form>
+  );
 
-      {budgets.length === 0 ? (
-        <EmptyState
-          size={bare ? "sm" : "md"}
-          icon={Wallet}
-          title="Nenhum orçamento definido."
-          description="Defina um limite mensal por categoria para acompanhar seus gastos."
-        />
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3 mb-2 min-h-9">
+        <h2 className="text-[14px] font-semibold">
+          Orçamentos{account && <span className="font-normal text-[var(--text-secondary)]"> de {account.name}</span>}
+        </h2>
+        {available.length > 0 && editing === null && <Button size="sm" variant="secondary" onClick={() => open("", null)}><Plus size={14} /> Novo</Button>}
+      </div>
+      {editing === "" && form}
+      {budgets.length === 0 && editing === null ? (
+        <EmptyState size="sm" icon={Wallet} title="Nenhum limite definido" description="Escolha uma categoria e quanto quer gastar nela por mês." />
       ) : (
-        <ul className="space-y-3">
-          {budgets.map((budget) => {
-            const pctUsed = Number(budget.pct_used);
-            const pct = Math.min(pctUsed * 100, 100);
-            const overrun = pctUsed > 1;
-            const color = budget.category_color ?? "var(--accent)";
+        <ul className="flex flex-col gap-1">
+          {budgets.map((b) => {
+            const amountN = Number(b.amount), spent = Number(b.spent), ratio = amountN > 0 ? spent / amountN : 0;
+            const over = ratio > 1;
+            const near = !over && ratio >= 0.85;
+            if (editing === b.category_id) return <li key={b.id}><span className="text-[13px] font-medium">{b.category_name}</span>{form}</li>;
             return (
-              <li key={budget.id}>
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="flex items-center gap-1.5 text-[var(--text-primary)] font-medium">
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: color }}
-                    />
-                    {budget.category_name}
+              <li key={b.id} className="group py-1.5">
+                <div className="flex items-center gap-2 text-[13px]">
+                  <span className="flex-1 min-w-0 truncate">{b.category_name}</span>
+                  <span className="tabular-nums text-[var(--text-secondary)]">
+                    <b className="font-medium text-[var(--text-primary)]">{mask(formatBRL(spent))}</b> de {mask(formatBRL(amountN))}
                   </span>
-                  <span className="flex items-center gap-2 font-mono" style={{ color: overrun ? "var(--danger)" : "var(--text-secondary)" }}>
-                    {formatBRLExact(Number(budget.spent))} / {formatBRLExact(Number(budget.amount))}
-                    <button
-                      onClick={() => deleteMutation.mutate(budget.category_id)}
-                      className="text-[var(--text-muted)] hover:text-[var(--danger)]"
-                      aria-label={`Remover orçamento de ${budget.category_name}`}
-                    >
-                      <Trash2 size={12} />
-                    </button>
+                  <span className="flex -mr-1.5">
+                    <button className={`${ICON} hover:text-[var(--text-primary)]`} onClick={() => open(b.category_id, amountN)} aria-label={`Mudar limite de ${b.category_name}`}><Pencil size={14} /></button>
+                    <button className={`${ICON} hover:text-[var(--danger)]`} onClick={() => remove.mutate(b.category_id)} aria-label={`Remover limite de ${b.category_name}`}><Trash2 size={14} /></button>
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[var(--surface-3)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${pct}%`,
-                      // Estoura o orçamento: hachura por cima da cor da categoria em vez
-                      // de trocar a cor inteira — a cor identifica a categoria em toda
-                      // a tela, então não pode virar sinalização de status aqui.
-                      background: overrun
-                        ? `repeating-linear-gradient(135deg, ${color}, ${color} 4px, var(--danger) 4px, var(--danger) 8px)`
-                        : color,
-                    }}
-                  />
+                <div className="h-1.5 rounded-r-[4px] bg-[var(--surface-3)] overflow-hidden mt-0.5">
+                  <div className="h-full rounded-r-[4px]" style={{ width: `${Math.min(100, ratio * 100)}%`, background: over ? "var(--danger)" : near ? "var(--warning)" : b.category_color ?? "var(--accent)" }} />
+                </div>
+                <div className={`text-[12.5px] mt-1 tabular-nums ${over ? "text-[var(--danger)]" : "text-[var(--text-muted)]"}`}>
+                  {over ? `Passou ${mask(formatBRL(spent - amountN))}` : `Restam ${mask(formatBRL(amountN - spent))}`}
                 </div>
               </li>
             );

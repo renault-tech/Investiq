@@ -15,7 +15,7 @@ test("Ctrl+K abre a paleta, busca uma tela e navega por Enter", async ({ page })
   await registerAndLogin(page);
   const dialog = await abrirPaleta(page);
 
-  await dialog.getByPlaceholder(/Buscar telas, ticker/).fill("Trans");
+  await dialog.getByPlaceholder(/Buscar telas/).fill("Trans");
   await expect(dialog.getByText("Transações", { exact: true })).toBeVisible();
   // "Trader" não deve casar com "Trans" — confirma que o filtro é por
   // substring do rótulo, não uma correspondência solta.
@@ -29,7 +29,7 @@ test("Ctrl+K abre a paleta, busca uma tela e navega por Enter", async ({ page })
 test("Escape fecha a paleta sem navegar", async ({ page }) => {
   await registerAndLogin(page);
   const dialog = await abrirPaleta(page);
-  await dialog.getByPlaceholder(/Buscar telas, ticker/).fill("Metas");
+  await dialog.getByPlaceholder(/Buscar telas/).fill("Metas");
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(page).toHaveURL(/\/overview/);
@@ -39,7 +39,7 @@ test("digitar um ticker oferece ir direto para o ativo", async ({ page }) => {
   await registerAndLogin(page);
   const dialog = await abrirPaleta(page);
 
-  await dialog.getByPlaceholder(/Buscar telas, ticker/).fill("PETR4");
+  await dialog.getByPlaceholder(/Buscar telas/).fill("PETR4");
   const opcao = dialog.getByText("Ir para PETR4", { exact: true });
   await expect(opcao).toBeVisible();
   await opcao.click();
@@ -52,7 +52,7 @@ test("busca sem resultado mostra o estado vazio", async ({ page }) => {
   const dialog = await abrirPaleta(page);
   // Nem tela, nem ticker (dígito no meio invalida o padrão de ticker) nem
   // ação rápida batem com isto.
-  await dialog.getByPlaceholder(/Buscar telas, ticker/).fill("xyz não existe 123!!");
+  await dialog.getByPlaceholder(/Buscar telas/).fill("xyz não existe 123!!");
   await expect(dialog.getByText("Nada encontrado.")).toBeVisible();
 });
 
@@ -81,12 +81,12 @@ test("setas navegam entre resultados e Enter aciona a ação rápida selecionada
 test("reabrir a paleta começa com a busca vazia", async ({ page }) => {
   await registerAndLogin(page);
   const dialog = await abrirPaleta(page);
-  await dialog.getByPlaceholder(/Buscar telas, ticker/).fill("Metas");
+  await dialog.getByPlaceholder(/Buscar telas/).fill("Metas");
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
 
   const dialog2 = await abrirPaleta(page);
-  await expect(dialog2.getByPlaceholder(/Buscar telas, ticker/)).toHaveValue("");
+  await expect(dialog2.getByPlaceholder(/Buscar telas/)).toHaveValue("");
   await expect(dialog2.getByText("Visão geral", { exact: true })).toBeVisible();
 });
 
@@ -96,7 +96,7 @@ test("a paleta funciona em qualquer tela, não só na inicial", async ({ page })
   await dismissTourIfPresent(page);
 
   const dialog = await abrirPaleta(page);
-  await dialog.getByPlaceholder(/Buscar telas, ticker/).fill("Cartões");
+  await dialog.getByPlaceholder(/Buscar telas/).fill("Cartões");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/finances\/cards/);
 });
@@ -114,7 +114,7 @@ test("Ctrl+K não abre por baixo do balão do tour, e volta a funcionar depois d
   await page.keyboard.press("Control+k");
   // Nenhum outro dialog (a paleta) deve ter aparecido, e o campo dela não
   // deve existir na página enquanto o tour segue visível.
-  await expect(page.getByPlaceholder(/Buscar telas, ticker/)).toHaveCount(0);
+  await expect(page.getByPlaceholder(/Buscar telas/)).toHaveCount(0);
   await expect(tour).toBeVisible();
 
   // Fechar o tour ("pular tudo") e só então o atalho volta a funcionar,
@@ -123,5 +123,5 @@ test("Ctrl+K não abre por baixo do balão do tour, e volta a funcionar depois d
   await expect(tour).not.toBeVisible();
 
   const dialog = await abrirPaleta(page);
-  await expect(dialog.getByPlaceholder(/Buscar telas, ticker/)).toBeVisible();
+  await expect(dialog.getByPlaceholder(/Buscar telas/)).toBeVisible();
 });

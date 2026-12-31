@@ -50,13 +50,13 @@ export function FundamentalsGrid({ fundamentals, isLoading }: FundamentalsGridPr
         {cells.map((cell) => (
           <div
             key={cell.label}
-            className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card-sm)] p-3"
+            className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card-sm)] p-3"
           >
             <p className="text-xs text-[var(--text-muted)]">{cell.label}</p>
             {isLoading ? (
               <div className="h-5 w-16 mt-1 rounded bg-[var(--surface-2)] animate-pulse" />
             ) : (
-              <p className={`text-sm font-mono mt-1 ${cell.value ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"}`}>
+              <p className={`text-sm tabular-nums mt-1 ${cell.value ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"}`}>
                 {cell.value ?? "indisponível"}
               </p>
             )}

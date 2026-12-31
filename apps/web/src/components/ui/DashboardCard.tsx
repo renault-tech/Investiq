@@ -80,7 +80,7 @@ export function DashboardCard({
         } as React.CSSProperties
       }
       className={`dashboard-card animate-rise-up relative overflow-hidden ${
-        bare ? "" : "border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]"
+        bare ? "" : "border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow-card)]"
       } ${customize ? "cursor-grab active:cursor-grabbing ring-1 ring-[var(--border-strong)]" : ""} ${
         dragged === id ? "opacity-50" : ""
       } ${className}`}

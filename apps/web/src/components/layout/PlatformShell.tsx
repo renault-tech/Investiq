@@ -9,6 +9,8 @@ import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { BottomNav } from "./BottomNav";
 import { CommandPalette } from "./CommandPalette";
+import { TooltipProvider } from "@/components/ui/Tooltip";
+import { TransactionModal } from "@/components/finances/TransactionModal";
 
 interface PlatformShellProps {
   children: React.ReactNode;
@@ -35,24 +37,29 @@ export function PlatformShell({ children }: PlatformShellProps) {
   }, [user, setUser]);
 
   return (
-    <TourProvider>
-      {/* Uma instância só, no nível do shell inteiro: o atalho ⌘K/Ctrl+K
-          precisa funcionar em qualquer tela, não só nas que a montassem
-          localmente. */}
-      <CommandPalette />
-      <div className="flex h-screen overflow-hidden bg-[var(--background)] text-[var(--text-primary)]">
-        <Sidebar />
-        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <TopBar />
-          <main
-            className="flex-1 overflow-y-auto md:mb-0 mb-16"
-            style={{ zoom: fontScale }}
-          >
-            {children}
-          </main>
+    <TooltipProvider>
+      <TourProvider>
+        <CommandPalette />
+        <Composer />
+        <div className="flex h-dvh overflow-hidden text-[var(--text-primary)]">
+          <Sidebar />
+          {/* O topo fica dentro da área que rola: o conteúdo passa por baixo
+              do vidro dele, em vez de ser cortado numa linha. */}
+          <div id="app-scroll" className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden pb-20 md:pb-0">
+            <TopBar />
+            <main style={{ zoom: fontScale }}>{children}</main>
+          </div>
+          <BottomNav />
         </div>
-        <BottomNav />
-      </div>
-    </TourProvider>
+      </TourProvider>
+    </TooltipProvider>
   );
+}
+
+/** Formulário de lançamento, aberto de qualquer lugar por `openComposer`. As
+ *  categorias só são buscadas quando ele abre. */
+function Composer() {
+  const preset = useUIStore((s) => s.composer);
+  const close = useUIStore((s) => s.closeComposer);
+  return preset ? <TransactionModal preset={preset} onClose={close} /> : null;
 }

@@ -1,61 +1,36 @@
 "use client";
 
-import { Info } from "lucide-react";
-import type { BenchmarkPoint, PerformancePoint } from "@/lib/portfolio-api";
+import { formatDecimal, formatPercent } from "@/lib/number-format";
+import type { BenchmarkPoint } from "@/lib/portfolio-api";
 import { computeRiskMetrics } from "@/lib/portfolio-risk";
-import { formatPercent } from "@/lib/number-format";
 
-interface RiskEfficiencyCardProps {
-  benchmark: BenchmarkPoint[];
-  performance: PerformancePoint[];
-}
-
-function Metric({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: "danger" }) {
-  return (
-    <div>
-      <div className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
-        {label} <Info size={11} className="text-[var(--text-muted)]" />
-      </div>
-      <div className="text-lg font-semibold mt-1 tabular-nums" style={{ color: tone === "danger" ? "var(--danger)" : "var(--text-primary)" }}>
-        {value}
-      </div>
-      <div className="text-[10.5px] text-[var(--text-muted)] mt-0.5">{hint}</div>
-    </div>
-  );
-}
-
-/** Sharpe/Volatilidade/Máx.drawdown/Beta — derivados client-side da mesma
- * série que BenchmarkChart já busca (ver lib/portfolio-risk.ts). Nenhum
- * endpoint novo. */
-export function RiskEfficiencyCard({ benchmark, performance }: RiskEfficiencyCardProps) {
-  const { sharpe, volatilityPct, maxDrawdownPct, beta } = computeRiskMetrics(benchmark, performance);
+export function RiskEfficiencyCard({ benchmark }: { benchmark: BenchmarkPoint[] }) {
+  const { sharpe, volatilityPct, maxDrawdownPct, beta } = computeRiskMetrics(benchmark);
+  const rows = [
+    { label: "Maior queda", term: "drawdown", value: maxDrawdownPct === null ? null : formatPercent(maxDrawdownPct, 1), hint: "Do ponto mais alto ao mais baixo no período." },
+    { label: "Oscilação", term: "volatilidade anual", value: volatilityPct === null ? null : formatPercent(volatilityPct, 1), hint: "Quanto o valor costuma variar em um ano." },
+    { label: "Retorno pelo risco", term: "Sharpe", value: sharpe === null ? null : formatDecimal(sharpe, 2), hint: sharpe === null ? "" : sharpe >= 1 ? "Acima de 1: o ganho compensou a oscilação." : sharpe >= 0 ? "Abaixo de 1: rendeu pouco para o que oscilou." : "Negativo: rendeu menos que o CDI." },
+    { label: "Acompanha a bolsa", term: "beta", value: beta === null ? null : formatDecimal(beta, 2), hint: beta === null ? "" : `Quando o Ibovespa cai 10%, a carteira tende a ${beta >= 0 ? "cair" : "subir"} ${formatDecimal(Math.abs(beta) * 10, 1)}%.` },
+  ].filter((r) => r.value !== null);
 
   return (
     <div>
-      <div className="text-sm font-semibold text-[var(--text-primary)] mb-4">Risco &amp; eficiência</div>
-      <div className="grid grid-cols-2 gap-4">
-        <Metric
-          label="Sharpe"
-          value={sharpe != null ? sharpe.toFixed(2) : "—"}
-          hint={sharpe != null ? (sharpe >= 1 ? "acima de 1 é bom" : "abaixo de 1") : "sem dado"}
-        />
-        <Metric
-          label="Volatilidade"
-          value={volatilityPct != null ? formatPercent(volatilityPct, 1) : "—"}
-          hint="anualizada"
-        />
-        <Metric
-          label="Máx. drawdown"
-          value={maxDrawdownPct != null ? formatPercent(maxDrawdownPct, 1) : "—"}
-          hint="no período"
-          tone="danger"
-        />
-        <Metric
-          label="Beta vs IBOV"
-          value={beta != null ? beta.toFixed(2) : "—"}
-          hint={beta != null ? (beta < 0.85 ? "defensiva" : beta > 1.15 ? "agressiva" : "neutra") : "sem dado"}
-        />
-      </div>
+      <h2 className="text-[14px] font-semibold">Risco</h2>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-[13.5px] text-[var(--text-secondary)]">Precisa de alguns dias de histórico para calcular.</p>
+      ) : (
+        <dl className="mt-2 divide-y divide-[var(--border)]">
+          {rows.map((r) => (
+            <div key={r.label} className="py-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[13.5px]">{r.label} <span className="text-[12.5px] text-[var(--text-muted)]">({r.term})</span></dt>
+                <dd className="text-[15px] font-semibold tabular-nums">{r.value}</dd>
+              </div>
+              <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5">{r.hint}</p>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }

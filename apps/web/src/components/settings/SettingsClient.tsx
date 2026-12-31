@@ -146,7 +146,7 @@ function ApiKeyInput({
           onChange={(e) => setValue(e.target.value)}
           placeholder={configured ? "•••••••• (substituir)" : "Cole a chave aqui"}
           autoComplete="off"
-          className="w-full px-3 py-2 text-sm border border-[var(--border)] rounded-[10px] bg-[var(--surface-2)] text-[var(--text-primary)] font-mono focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+          className="w-full px-3 py-2 text-sm border border-[var(--border)] rounded-[10px] bg-[var(--surface-2)] text-[var(--text-primary)] tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
         />
       </div>
       <button
@@ -489,7 +489,7 @@ export function SettingsClient() {
                 }
               }}
               placeholder="ex.: claude-sonnet-4-6"
-              className="w-full px-3 py-2 text-sm border border-[var(--border)] rounded-[10px] bg-[var(--surface-2)] text-[var(--text-primary)] font-mono focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+              className="w-full px-3 py-2 text-sm border border-[var(--border)] rounded-[10px] bg-[var(--surface-2)] text-[var(--text-primary)] tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
             />
           </div>
 

@@ -124,7 +124,7 @@ export default function ResetPasswordPage() {
             Invest<span className="text-[var(--accent)]">IQ</span>
           </h1>
         </div>
-        <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-8 shadow-sm dark:shadow-none">
+        <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-8 shadow-sm dark:shadow-none">
           <h2 className="text-base font-medium text-[var(--text-primary)] mb-2">Redefinir senha</h2>
           <Suspense fallback={<p className="text-xs text-[var(--text-muted)]">Carregando...</p>}>
             <ResetPasswordForm />

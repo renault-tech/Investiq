@@ -86,7 +86,7 @@ export function AnalysisChat({ analysisId, messages, analysisRawText }: Analysis
   const allMessages = [...messages, ...optimisticMessages];
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl flex flex-col mt-6 shadow-sm overflow-hidden">
+    <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl flex flex-col mt-6 shadow-sm overflow-hidden">
       <div className="p-4 border-b border-[var(--border)] bg-slate-50 dark:bg-slate-900/50">
         <h3 className="font-semibold text-sm text-[var(--text-primary)]">Chat sobre a Análise</h3>
       </div>

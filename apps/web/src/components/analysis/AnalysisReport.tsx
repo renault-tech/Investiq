@@ -34,7 +34,7 @@ export function AnalysisReport({ sections, createdAt, provider, model }: Analysi
   const dateStr = createdAt ? formatDateTime(createdAt) : "";
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 shadow-sm">
+    <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 shadow-sm">
       <div className="mb-6">
         <h2 className="text-xl font-bold text-[var(--text-primary)]">Análise de Portfólio</h2>
         {(createdAt || provider) && (

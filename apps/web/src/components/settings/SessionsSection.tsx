@@ -39,7 +39,7 @@ export function SessionsSection() {
                   <p className="text-sm text-[var(--text-primary)] font-medium flex items-center gap-1.5">
                     {session.device_info ?? "Dispositivo desconhecido"}
                     {session.is_current && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-normal">
+                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-normal">
                         Este dispositivo
                       </span>
                     )}

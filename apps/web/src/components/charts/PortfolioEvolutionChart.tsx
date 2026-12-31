@@ -37,7 +37,7 @@ function EvolutionTooltip({
   const value = payload.find((p) => p.dataKey === "total_value")?.value;
   const invested = payload.find((p) => p.dataKey === "total_invested")?.value;
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 shadow-[var(--shadow)] text-xs space-y-0.5">
+    <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2 shadow-[var(--shadow)] text-xs space-y-0.5">
       <p className="font-semibold text-[var(--text-primary)]">{label ? formatDateShort(label) : ""}</p>
       {value !== undefined && (
         <p className="text-[var(--text-secondary)]">

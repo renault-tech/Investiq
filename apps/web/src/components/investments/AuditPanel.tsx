@@ -1,159 +1,65 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Wrench } from "lucide-react";
+import { Check, ChevronDown, TriangleAlert } from "lucide-react";
 import { usePortfolioAudit, useRepairPortfolioFx } from "@/hooks/usePortfolioAudit";
-import { formatBRLExact } from "@/components/charts/chartTheme";
-import { formatQuantity, formatDecimal } from "@/lib/number-format";
+import { useMask } from "@/hooks/useMask";
+import { formatBRL } from "@/lib/money";
+import { formatDecimal, formatQuantity } from "@/lib/number-format";
 import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 
-/** "De onde saiu esse número?" — a conta aberta de cada posição.
- *
- * Um total errado não diz onde nasceu, e conferir posição a posição na mão
- * exige refazer a mesma multiplicação que o sistema já fez. Aqui cada linha
- * mostra os três fatores (quantidade × preço na moeda do ativo × câmbio) e o
- * resultado, então dá pra achar de olho a que está fora de escala — que é
- * quase sempre uma quantidade digitada com separador errado ou um custo
- * gravado sem conversão de moeda.
- */
-export function AuditPanel({ portfolioId }: { portfolioId: string | null }) {
+/** A conta aberta de cada ativo: quantidade × preço × câmbio. Mostra de olho qual
+ *  linha está fora de escala, quase sempre uma vírgula digitada errado. */
+export function AuditPanel({ portfolioId }: { portfolioId: string }) {
+  const mask = useMask();
   const [open, setOpen] = useState(false);
-  // Busca sempre que há uma carteira, não só quando o painel está aberto —
-  // do contrário o selo de aviso no cabeçalho fechado nunca aparece, porque
-  // o dado que ele mostra só existiria depois de abrir o próprio painel que
-  // o selo deveria anunciar.
   const { data: audit, isLoading } = usePortfolioAudit(portfolioId);
   const repair = useRepairPortfolioFx(portfolioId);
-
-  const issueCount = audit?.issue_count ?? 0;
+  const issues = audit?.issue_count ?? 0;
 
   return (
-    <section className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] shadow-[var(--shadow)]">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-3 px-[22px] py-4 text-left"
-        aria-expanded={open}
-      >
-        <span className="flex items-center gap-2">
-          {open ? <ChevronDown size={15} className="text-[var(--text-muted)]" /> : <ChevronRight size={15} className="text-[var(--text-muted)]" />}
-          <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-            Conferir os números
-          </span>
-          <span className="text-[11.5px] text-[var(--text-muted)]">
-            quantidade × preço × câmbio, posição por posição
-          </span>
+    <section className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-card)]">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full flex items-center gap-3 px-5 min-h-14 text-left">
+        <span className="flex-1">
+          <span className="text-[14px] font-semibold">Conferir os números</span>
+          <span className="hidden sm:inline ml-2.5 text-[12.5px] text-[var(--text-muted)]">quantidade × preço × câmbio de cada ativo</span>
         </span>
-        {issueCount > 0 && (
-          <span
-            className="flex items-center gap-1 text-[11px] rounded px-1.5 py-0.5 border"
-            style={{ color: "var(--danger)", borderColor: "var(--danger)" }}
-          >
-            <AlertTriangle size={11} /> {issueCount}
-          </span>
-        )}
+        {issues > 0 && <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--warning)]"><TriangleAlert size={15} aria-hidden />{issues === 1 ? "1 a corrigir" : `${issues} a corrigir`}</span>}
+        <ChevronDown size={18} aria-hidden className={`text-[var(--text-muted)] transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
-
       {open && (
-        <div className="px-[22px] pb-5">
-          {isLoading || !audit ? (
-            <div className="space-y-2">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-9 rounded-md bg-[var(--surface-2)] animate-pulse" />
-              ))}
-            </div>
-          ) : audit.positions.length === 0 ? (
-            <p className="text-[12px] text-[var(--text-muted)]">Nenhuma posição nesta carteira.</p>
-          ) : (
+        <div className="px-5 pb-5">
+          {isLoading || !audit ? <Skeleton className="h-32" /> : audit.positions.length === 0 ? <p className="text-[13.5px] text-[var(--text-muted)]">Nenhum ativo nesta carteira.</p> : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full text-[12px]">
+                <table className="w-full text-[13.5px] tabular-nums">
                   <thead>
-                    <tr className="text-left text-[11px] text-[var(--text-muted)] border-b border-[var(--border)]">
-                      <th className="px-2 py-2 font-medium">Ativo</th>
-                      <th className="px-2 py-2 font-medium text-right">Quantidade</th>
-                      <th className="px-2 py-2 font-medium text-right">Preço</th>
-                      <th className="px-2 py-2 font-medium text-right">Câmbio</th>
-                      <th className="px-2 py-2 font-medium text-right">Valor de mercado</th>
-                      <th className="px-2 py-2 font-medium text-right">Custo</th>
+                    <tr className="text-right text-[12.5px] text-[var(--text-secondary)] border-b border-[var(--border)] [&>th]:font-normal [&>th]:px-3 [&>th]:py-2">
+                      <th scope="col" className="text-left !pl-0">Ativo</th><th scope="col">Quantidade</th><th scope="col">Preço</th><th scope="col">Câmbio</th><th scope="col">Valor</th><th scope="col" className="!pr-0">Custo</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {audit.positions.map((pos) => (
-                      <tr
-                        key={pos.position_id}
-                        className="border-b border-[var(--border)] last:border-0 align-top"
-                      >
-                        <td className="px-2 py-2">
-                          <span className="text-[var(--text-primary)] font-medium">{pos.ticker}</span>
-                          <span className="ml-1.5 text-[10.5px] text-[var(--text-muted)]">{pos.currency}</span>
-                          {pos.issues.map((issue) => (
-                            <p
-                              key={issue.code}
-                              className="mt-1 text-[10.5px] leading-snug max-w-[380px]"
-                              style={{ color: "var(--danger)" }}
-                            >
-                              {issue.message}
-                            </p>
-                          ))}
+                    {audit.positions.map((p) => (
+                      <tr key={p.position_id} className="text-right align-top border-b border-[var(--border)] [&>td]:px-3 [&>td]:py-2.5">
+                        <td className="text-left !pl-0">
+                          <span className="font-medium">{p.ticker}</span> <span className="text-[12.5px] text-[var(--text-muted)]">{p.currency}</span>
+                          {p.issues.map((i) => <p key={i.code} className="mt-1 max-w-[420px] text-[12.5px] leading-snug text-[var(--warning)]">{i.message}</p>)}
                         </td>
-                        <td className="px-2 py-2 text-right font-mono text-[var(--text-secondary)]">
-                          {formatQuantity(pos.quantity)}
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono text-[var(--text-secondary)]">
-                          {formatDecimal(pos.price_native)}
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono text-[var(--text-secondary)]">
-                          {formatDecimal(pos.fx_rate, 4)}
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono text-[var(--text-primary)]">
-                          {formatBRLExact(pos.market_value_brl)}
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono text-[var(--text-secondary)]">
-                          {formatBRLExact(pos.cost_basis_brl)}
-                        </td>
+                        <td>{mask(formatQuantity(p.quantity))}</td><td>{formatDecimal(p.price_native)}</td><td>{formatDecimal(p.fx_rate, 4)}</td><td>{mask(formatBRL(p.market_value_brl))}</td><td className="!pr-0">{mask(formatBRL(p.cost_basis_brl))}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="border-t border-[var(--border-strong)]">
-                      <td className="px-2 py-2 text-[var(--text-secondary)]" colSpan={4}>
-                        Total
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono font-semibold text-[var(--text-primary)]">
-                        {formatBRLExact(audit.total_market_value_brl)}
-                      </td>
-                      <td className="px-2 py-2 text-right font-mono text-[var(--text-secondary)]">
-                        {formatBRLExact(audit.total_cost_basis_brl)}
-                      </td>
-                    </tr>
+                    <tr className="text-right font-semibold [&>td]:px-3 [&>td]:pt-3"><td className="text-left !pl-0" colSpan={4}>Total</td><td>{mask(formatBRL(audit.total_market_value_brl))}</td><td className="!pr-0">{mask(formatBRL(audit.total_cost_basis_brl))}</td></tr>
                   </tfoot>
                 </table>
               </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
-                {issueCount > 0 ? (
-                  <p className="text-[11.5px] text-[var(--text-secondary)] max-w-[520px] leading-snug">
-                    Transações de ativo estrangeiro lançadas com câmbio 1 guardam o custo em
-                    moeda estrangeira num campo lido como reais. Corrigir regrava cada uma com
-                    o câmbio do dia em que ela aconteceu, recalcula a posição e limpa o
-                    histórico do gráfico de performance.
-                  </p>
-                ) : (
-                  <p className="flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)] max-w-[520px] leading-snug">
-                    <CheckCircle2 size={13} style={{ color: "var(--accent)" }} />
-                    Nenhuma inconsistência de moeda encontrada. Se o gráfico de performance
-                    ainda mostrar um valor que não bate, ele pode ter guardado um número de um
-                    dia em que a posição esteve errada — corrigir aqui também limpa esse histórico.
-                  </p>
-                )}
-                <Button
-                  size="sm"
-                  variant={issueCount > 0 ? "primary" : "secondary"}
-                  loading={repair.isPending}
-                  onClick={() => repair.mutate()}
-                >
-                  <Wrench size={13} /> {issueCount > 0 ? "Corrigir câmbio" : "Recalcular gráfico"}
-                </Button>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                <p className="max-w-[640px] text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  {issues > 0 ? "Há compras em moeda estrangeira gravadas sem câmbio. Corrigir usa a cotação do dia de cada uma e refaz o preço médio." : <><Check size={15} aria-hidden className="inline -mt-0.5 mr-1.5 text-[var(--accent)]" />Os números batem. Se o gráfico mostrar um salto estranho em algum dia, refaça o histórico.</>}
+                </p>
+                <Button size="sm" variant={issues > 0 ? "primary" : "secondary"} loading={repair.isPending} onClick={() => repair.mutate()}>{issues > 0 ? "Corrigir câmbio" : "Refazer histórico"}</Button>
               </div>
             </>
           )}

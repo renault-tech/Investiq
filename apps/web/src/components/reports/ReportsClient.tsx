@@ -212,13 +212,13 @@ export function ReportsClient() {
                 <div className="flex-1 rounded-t-[5px] rounded-b-[2px] animate-grow-y" style={{ height: `${(Number(m.income) / compMax) * 100}%`, background: "var(--accent)" }} />
                 <div className="flex-1 rounded-t-[5px] rounded-b-[2px] animate-grow-y" style={{ height: `${(Number(m.expense) / compMax) * 100}%`, background: "var(--surface-3)", animationDelay: ".08s" }} />
               </div>
-              <span className="text-[10.5px] text-[var(--text-muted)]">{monthShort(m.month)}</span>
+              <span className="text-[11px] text-[var(--text-muted)]">{monthShort(m.month)}</span>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up">
+      <section className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up">
         <div className="text-sm font-semibold text-[var(--text-primary)] mb-1">Relatórios gerados</div>
         <div className="text-[11.5px] text-[var(--text-secondary)] mb-4">
           Histórico do que você já gerou — baixar de novo não recalcula nada

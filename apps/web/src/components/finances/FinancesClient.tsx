@@ -1,75 +1,100 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Download, FileText, Layers, Tags } from "lucide-react";
-import { useCategories, useFinanceSummary, useTransactions, useDeleteTransaction, usePayTransaction, useUnpayTransaction } from "@/hooks/useFinance";
+import { useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { Tags } from "lucide-react";
+import { useCategories, useFinanceSummary, useTransactions } from "@/hooks/useFinance";
 import { useForecast } from "@/hooks/useForecast";
-import { useAccounts } from "@/hooks/useAccounts";
-import { FinanceTransaction } from "@/lib/finance-api";
-import { apiClient } from "@/lib/api-client";
-import { formatBRLCompact } from "@/components/charts/chartTheme";
-import { useFinanceScopeStore } from "@/store/useFinanceScopeStore";
-import { ErrorState } from "@/components/ui/ErrorState";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { SummaryCards } from "./SummaryCards";
-import { CategoryBars } from "./CategoryBars";
-import { CategoryDonut } from "./CategoryDonut";
-import { TransactionsTable } from "./TransactionsTable";
-import { MonthStepper, monthKey } from "./MonthStepper";
-import { PlannedVsActual } from "./PlannedVsActual";
-import { DashboardCard } from "@/components/ui/DashboardCard";
 import { useDashboardLayout, type DashboardCardSpec } from "@/hooks/useDashboardLayout";
+import { useFinanceScopeStore } from "@/store/useFinanceScopeStore";
 import { useUIStore } from "@/store/useUIStore";
-import { TransactionModal } from "./TransactionModal";
-import { DeleteTransactionModal, type DeleteScope } from "./DeleteTransactionModal";
-import { CategoryManager } from "./CategoryManager";
-import { AccountsBar } from "./AccountsBar";
-import { BudgetsSection } from "./BudgetsSection";
-import { SubscriptionsSection } from "./SubscriptionsSection";
-import { ProjectionCard } from "./ProjectionCard";
-import { CardsMiniList } from "./CardsMiniList";
+import { addMonths, monthBounds, monthLabel, todayISO } from "@/lib/dates";
+import { filterTransactions, type TransactionKind } from "@/lib/transactions";
+import { Button } from "@/components/ui/Button";
+import { CustomizeBar } from "@/components/ui/CustomizeBar";
+import { DashboardCard } from "@/components/ui/DashboardCard";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Panel } from "@/components/ui/Panel";
+import { SearchField } from "@/components/ui/SearchField";
+import { Segmented } from "@/components/ui/Segmented";
+import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ExportReportModal } from "@/components/reports/ExportReportModal";
-import { ForecastChart } from "./ForecastChart";
+import { AccountsBar } from "./AccountsBar";
+import { BudgetRuleCard } from "./BudgetRuleCard";
+import { BudgetsSection } from "./BudgetsSection";
+import { CardsMiniList } from "./CardsMiniList";
+import { CategoryBars } from "./CategoryBars";
+import { CategoryManager } from "./CategoryManager";
+import { ExportMenu } from "./ExportMenu";
+import { MonthStepper } from "./MonthStepper";
+import { MonthSummary } from "./MonthSummary";
+import { SubscriptionsSection } from "./SubscriptionsSection";
+import { TransactionsTable } from "./TransactionsTable";
+import { useTransactionDialogs } from "./useTransactionDialogs";
 
-// Ordem padrão segue o agrupamento do design de referência (duas linhas de
-// 3 cards: orçamento/onde-o-dinheiro-foi/cartões, depois assinaturas/
-// projeção/categorias) — "Contas" não é card aqui, vive como tira compacta
-// no cabeçalho ao lado do seletor de mês.
-// Linhas pensadas por assunto e por altura parecida, para nenhuma linha
-// ficar com um card baixo ao lado de um alto: (1) o mês corrente em
-// números, (2) o plano — projeção de saldo e previsto × executado, (3) os
-// detalhes em quatro cards de ¼.
-const FINANCE_CARDS: DashboardCardSpec[] = [
-  { id: "summary", label: "Gasto no mês", defaultSpan: 4, minSpan: 3 },
-  { id: "donut", label: "Onde o dinheiro foi", defaultSpan: 4, minSpan: 3 },
-  { id: "projection", label: "Projeção do mês", defaultSpan: 4, minSpan: 3 },
-  { id: "forecast", label: "Projeção de saldo", defaultSpan: 8, minSpan: 6 },
-  { id: "planned", label: "Previsto × executado", defaultSpan: 4, minSpan: 4 },
-  { id: "categories", label: "Gastos por categoria", defaultSpan: 3, minSpan: 3 },
-  { id: "budgets", label: "Orçamento por categoria", defaultSpan: 3, minSpan: 3 },
-  { id: "subscriptions", label: "Assinaturas e recorrentes", defaultSpan: 3, minSpan: 3 },
-  { id: "cards", label: "Cartões", defaultSpan: 3, minSpan: 3 },
+const ForecastChart = dynamic(() => import("./ForecastChart").then((m) => m.ForecastChart), { ssr: false, loading: () => <Skeleton className="h-full" /> });
+
+// Três linhas: o mês, o que vem pela frente, o que se controla.
+const CARDS: DashboardCardSpec[] = [
+  { id: "summary", label: "Resumo do mês", defaultSpan: 8, minSpan: 4 },
+  { id: "categories", label: "Gastos por categoria", defaultSpan: 4, minSpan: 3 },
+  { id: "forecast", label: "Saldo dos próximos meses", defaultSpan: 8, minSpan: 6 },
+  { id: "rule", label: "Regra 50/30/20", defaultSpan: 4, minSpan: 3 },
+  { id: "budgets", label: "Orçamentos", defaultSpan: 4, minSpan: 3 },
+  { id: "subscriptions", label: "Contas fixas", defaultSpan: 4, minSpan: 3 },
+  { id: "cards", label: "Cartões", defaultSpan: 4, minSpan: 3 },
 ];
 
-function monthBounds(month: string): { from: string; to: string } {
-  const [year, mon] = month.split("-").map(Number);
-  const from = new Date(Date.UTC(year, mon - 1, 1)).toISOString();
-  const to = new Date(Date.UTC(year, mon, 0, 23, 59, 59)).toISOString();
-  return { from, to };
-}
+const KINDS: { value: TransactionKind; label: string }[] = [
+  { value: "all", label: "Tudo" },
+  { value: "expense", label: "Despesas" },
+  { value: "income", label: "Receitas" },
+  { value: "pending", label: "Em aberto" },
+];
+
+const TITLE = "text-[14px] font-semibold";
 
 export function FinancesClient() {
-  const [month, setMonth] = useState(() => monthKey(new Date()));
+  const [month, setMonth] = useState(() => todayISO().slice(0, 7));
+  const [kind, setKind] = useState<TransactionKind>("all");
+  const [categoryId, setCategoryId] = useState("");
+  const [search, setSearch] = useState("");
+  const [managing, setManaging] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const { edit, dialogs } = useTransactionDialogs();
 
-  // Mesmos cards ajustáveis da Visão Geral: quem organiza o painel lá espera
-  // poder organizar aqui também.
-  const customize = useUIStore((st) => st.customize);
-  const layout = useDashboardLayout("finances", FINANCE_CARDS);
-  const visible = (id: string) => !layout.isHidden(id);
-  const cardProps = (id: string, delay: number) => ({
-    id,
+  const customize = useUIStore((s) => s.customize);
+  const layout = useDashboardLayout("finances", CARDS);
+  const holder = useFinanceScopeStore((s) => s.holder);
+  const accountId = useFinanceScopeStore((s) => s.activeAccountId);
+
+  const { data: categories = [] } = useCategories();
+  const summary = useFinanceSummary(month, accountId, holder || undefined);
+  const forecast = useForecast(6, accountId, holder || undefined);
+  // O mês inteiro de uma vez: os cards somam tudo e os filtros da lista
+  // respondem na hora, sem ir ao servidor a cada letra digitada.
+  const [range, before] = useMemo(() => [month, addMonths(month, -1)].map((m) => {
+    const { from, to } = monthBounds(m);
+    return { date_from: from, date_to: to, account_id: accountId || undefined, holder: holder || undefined };
+  }), [month, accountId, holder]);
+  const list = useTransactions({ ...range, per_page: 500 });
+  const previous = useTransactions({ ...before, per_page: 500 });
+  const items = useMemo(() => list.data?.items ?? [], [list.data]);
+  const visible = useMemo(() => filterTransactions(items, { kind, categoryId, search }), [items, kind, categoryId, search]);
+  const filtering = kind !== "all" || !!categoryId || !!search;
+
+  const showList = (next: { kind?: TransactionKind; categoryId?: string }) => {
+    setKind(next.kind ?? "all");
+    setCategoryId(next.categoryId ?? "");
+    setSearch("");
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const card = (id: string, delay: number) => ({
+    id, delay, customize,
     label: layout.specById[id]?.label ?? id,
-    customize,
     span: layout.spanOf(id),
     minSpan: layout.specById[id]?.minSpan,
     dragged: layout.dragged,
@@ -78,316 +103,88 @@ export function FinancesClient() {
     onHide: layout.hide,
     onSpanChange: layout.setSpan,
     order: layout.order.indexOf(id),
-    delay,
   });
-  const [typeFilter, setTypeFilter] = useState<"" | "income" | "expense">("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [search, setSearch] = useState("");
-  const [showTransactionModal, setShowTransactionModal] = useState(false);
-  const [showCategoryManager, setShowCategoryManager] = useState(false);
-  const [showExport, setShowExport] = useState(false);
-  const [editingTxn, setEditingTxn] = useState<FinanceTransaction | undefined>(undefined);
-  const [deletingTxn, setDeletingTxn] = useState<FinanceTransaction | undefined>(undefined);
-  // "" = todos os titulares. Escopa a tabela de transações junto com as contas.
-  const [holder, setHolder] = useState("");
-  // Carteira ativa (clicada em AccountsBar) — escopa a página inteira, não só a tabela.
-  const activeAccountId = useFinanceScopeStore((s) => s.activeAccountId);
-  const setActiveAccountId = useFinanceScopeStore((s) => s.setActiveAccountId);
-  const { data: accounts = [] } = useAccounts();
-  const activeAccount = accounts.find((a) => a.id === activeAccountId);
-
-  const { data: categories = [] } = useCategories();
-  const { data: summary, isLoading: summaryLoading, isError: summaryError, refetch: refetchSummary } = useFinanceSummary(month, activeAccountId, holder || undefined);
-  const { data: forecast, isLoading: forecastLoading, isError: forecastError } = useForecast(6, activeAccountId, holder || undefined);
-
-  const bounds = useMemo(() => monthBounds(month), [month]);
-  const { data: txnList, isLoading: txnLoading, isError: txnError, refetch: refetchTxns } = useTransactions({
-    date_from: bounds.from,
-    date_to: bounds.to,
-    transaction_type: typeFilter || undefined,
-    category_id: categoryFilter || undefined,
-    search: search || undefined,
-    account_id: activeAccountId || undefined,
-    holder: holder || undefined,
-    per_page: 200,
-  });
-  const deleteMutation = useDeleteTransaction();
-  const payMutation = usePayTransaction();
-  const unpayMutation = useUnpayTransaction();
-
-  const shiftMonth = (delta: number) => {
-    const [year, mon] = month.split("-").map(Number);
-    setMonth(monthKey(new Date(year, mon - 1 + delta, 1)));
-  };
-
-  const handleDelete = (txn: FinanceTransaction) => setDeletingTxn(txn);
-
-  const confirmDelete = (scope: DeleteScope) => {
-    if (!deletingTxn) return;
-    deleteMutation.mutate(
-      { id: deletingTxn.id, scope },
-      { onSuccess: () => setDeletingTxn(undefined) }
-    );
-  };
-
-  const handleExport = async (format: "csv" | "ofx") => {
-    const res = await apiClient.get(`/finance/transactions/export${format === "ofx" ? ".ofx" : ""}`, {
-      params: {
-        date_from: bounds.from, date_to: bounds.to,
-        account_id: activeAccountId || undefined, holder: holder || undefined,
-      },
-      responseType: "blob",
-    });
-    const url = window.URL.createObjectURL(res.data as Blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `transacoes-${month}.${format}`;
-    link.click();
-    window.URL.revokeObjectURL(url);
-  };
+  const on = (id: string) => !layout.isHidden(id);
+  const byCategory = summary.data?.by_category ?? [];
 
   return (
-    <div className="p-[26px_30px_60px] flex flex-col gap-[18px]">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Finanças</h2>
-          {activeAccount && (
-            <button
-              onClick={() => setActiveAccountId(null)}
-              title="Clique para ver o consolidado"
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded-lg border transition-colors"
-              style={{ borderColor: "var(--accent)", color: "var(--accent)", background: "var(--glow)" }}
-            >
-              <Layers size={12} /> {activeAccount.name}
-            </button>
-          )}
-          <div className="ml-2">
-            <MonthStepper month={month} onShift={shiftMonth} />
-          </div>
-        </div>
-        {/* Contas mora aqui — tira compacta preenchendo o espaço ocioso do
-            cabeçalho em vez de reservar um card inteiro (a maior parte dele
-            vazia) só pra isso. */}
-        <div className="flex-1 min-w-0" data-tour="accounts-bar">
-          <AccountsBar holder={holder} onHolderChange={setHolder} inline />
-        </div>
-        <div className="flex gap-2 flex-shrink-0">
-          <button
-            onClick={() => setShowExport(true)}
-            className="flex items-center gap-1.5 px-3.5 h-[34px] text-[12.5px] border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-secondary)] rounded-[11px] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <FileText size={15} /> Exportar relatório
-          </button>
-          <button
-            onClick={() => setShowCategoryManager(true)}
-            className="flex items-center gap-1.5 px-3.5 h-[34px] text-[12.5px] border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-secondary)] rounded-[11px] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <Tags size={15} /> Categorias
-          </button>
-          {/* "Nova transação" fica só no cabeçalho global (mesmo modal) —
-              dois botões idênticos na mesma tela competiam pela atenção. */}
+    <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <MonthStepper month={month} onShift={(d) => setMonth((m) => addMonths(m, d))} />
+        <div className="order-last basis-full 2xl:order-none 2xl:basis-0 flex-1 min-w-0"><AccountsBar /></div>
+        <div className="flex gap-2 ml-auto">
+          <Button variant="secondary" onClick={() => setManaging(true)}><Tags size={15} /> <span className="max-sm:sr-only">Categorias</span></Button>
+          <ExportMenu filters={range} filename={`lancamentos-${month}`} onReport={() => setReporting(true)} />
         </div>
       </div>
 
-      {customize && (
-        <div className="flex items-center gap-3 flex-wrap px-4 py-3 border border-dashed border-[var(--accent)] rounded-2xl bg-[var(--glow)] animate-rise-up">
-          <span className="text-[12.5px] font-medium text-[var(--text-primary)]">
-            Modo edição — arraste para reposicionar, use ¼ ½ ⅔ 1 para redimensionar e × para ocultar.
-          </span>
-          {layout.hiddenCards.map((card) => (
-            <button
-              key={card.id}
-              onClick={() => layout.restore(card.id)}
-              className="flex items-center gap-1.5 text-[11.5px] px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] text-[var(--text-secondary)]"
-            >
-              + {card.label}
-            </button>
-          ))}
-          <button
-            onClick={layout.reset}
-            className="ml-auto text-[11.5px] px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)]"
-          >
-            Restaurar padrão
-          </button>
-        </div>
-      )}
+      {customize && <CustomizeBar hidden={layout.hiddenCards} onRestore={layout.restore} onReset={layout.reset} />}
 
-      <div className="responsive-grid-12 grid gap-[18px]" style={{ gridTemplateColumns: "repeat(12,1fr)" }}>
-        {visible("forecast") && (
-        <DashboardCard {...cardProps("forecast", 0.1)}>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-semibold text-[var(--text-primary)]">Projeção de saldo</div>
-              <div className="text-[11.5px] text-[var(--text-secondary)] mt-0.5">Realizado e previsto pelos próximos meses</div>
-            </div>
-          </div>
-          <div className="h-[210px] mt-4">
-            {forecastError ? (
-              <ErrorState title="Não foi possível carregar a projeção." />
-            ) : forecastLoading ? (
-              <Skeleton className="h-full" />
-            ) : (
-              <ForecastChart months={forecast?.months ?? []} negativeFrom={forecast?.negative_from ?? null} />
+      <div className="responsive-grid-12 grid gap-4" style={{ gridTemplateColumns: "repeat(12,1fr)" }}>
+        {on("summary") && (
+          <DashboardCard {...card("summary", 0)} data-tour="month-summary">
+            {list.isError ? <ErrorState title="Não foi possível carregar o mês." onRetry={list.refetch} /> : (
+              <MonthSummary transactions={items} previous={previous.data?.items ?? []} month={month} isLoading={list.isLoading} onShowPending={() => showList({ kind: "pending" })} />
             )}
-          </div>
-        </DashboardCard>
+          </DashboardCard>
         )}
-
-        {visible("categories") && (
-        <DashboardCard {...cardProps("categories", 0.16)}>
-          <div className="text-sm font-semibold text-[var(--text-primary)] mb-4">Gastos por categoria</div>
-          {summaryLoading ? <Skeleton className="h-48" /> : <CategoryBars byCategory={summary?.by_category ?? []} />}
-        </DashboardCard>
+        {on("categories") && (
+          <DashboardCard {...card("categories", 0.03)}>
+            <h2 className={`${TITLE} mb-3`}>Gastos por categoria</h2>
+            {summary.isLoading ? <Skeleton className="h-44" /> : summary.isError ? <ErrorState title="Não foi possível carregar as categorias." onRetry={summary.refetch} /> : (
+              <CategoryBars byCategory={byCategory} selected={categoryId} onSelect={(id) => showList({ kind: id ? "expense" : "all", categoryId: id })} />
+            )}
+          </DashboardCard>
         )}
-
-        {visible("donut") && (
-        <DashboardCard {...cardProps("donut", 0.18)}>
-          <div className="flex items-center justify-between mb-4">
-            <div className="text-sm font-semibold text-[var(--text-primary)]">Onde o dinheiro foi</div>
-            <span className="text-[11px] text-[var(--text-muted)]">
-              {new Date(month + "-01").toLocaleDateString("pt-BR", { month: "short", year: "numeric" })}
-            </span>
-          </div>
-          {summaryLoading ? (
-            <Skeleton className="h-24" />
-          ) : (summary?.by_category ?? []).length === 0 ? (
-            <p className="text-[12.5px] text-[var(--text-muted)]">Sem gastos no período.</p>
-          ) : (
-            <CategoryDonut byCategory={summary?.by_category ?? []} totalLabel={formatBRLCompact(Number(summary?.expense ?? 0))} />
-          )}
-        </DashboardCard>
+        {on("rule") && (
+          <DashboardCard {...card("rule", 0.06)}>
+            <h2 className={`${TITLE} mb-4`}>Regra 50/30/20</h2>
+            {summary.isLoading ? <Skeleton className="h-44" /> : <BudgetRuleCard income={summary.data?.income ?? 0} byCategory={byCategory} onClassify={() => setManaging(true)} />}
+          </DashboardCard>
         )}
-
-        {visible("planned") && (
-        <DashboardCard {...cardProps("planned", 0.2)}>
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div className="text-sm font-semibold text-[var(--text-primary)]">Previsto × executado</div>
-            <MonthStepper month={month} onShift={shiftMonth} compact ariaContext="previsto" />
-          </div>
-          <PlannedVsActual transactions={txnList?.items ?? []} isLoading={txnLoading} />
-        </DashboardCard>
+        {on("forecast") && (
+          <DashboardCard {...card("forecast", 0.09)}>
+            <h2 className={TITLE}>Saldo dos próximos meses</h2>
+            <div className="h-[290px] mt-3">
+              {forecast.isError ? <ErrorState title="Não foi possível calcular os próximos meses." onRetry={forecast.refetch} /> : forecast.isLoading ? <Skeleton className="h-full" /> : (
+                <ForecastChart months={forecast.data?.months ?? []} negativeFrom={forecast.data?.negative_from ?? null} />
+              )}
+            </div>
+          </DashboardCard>
         )}
-
-        {visible("summary") && (
-        <DashboardCard {...cardProps("summary", 0.22)} bare>
-          {summaryError && !summaryLoading ? (
-            <ErrorState title="Não foi possível carregar o resumo do mês." onRetry={refetchSummary} />
-          ) : (
-            <SummaryCards summary={summary} isLoading={summaryLoading} />
-          )}
-        </DashboardCard>
-        )}
-
-        {visible("budgets") && (
-        <DashboardCard {...cardProps("budgets", 0.24)} data-tour="budgets-section">
-          <BudgetsSection categories={categories} bare title="Orçamento por categoria" />
-        </DashboardCard>
-        )}
-
-        {visible("subscriptions") && (
-        <DashboardCard {...cardProps("subscriptions", 0.28)}>
-          <SubscriptionsSection transactions={txnList?.items ?? []} />
-        </DashboardCard>
-        )}
-
-        {visible("projection") && (
-        <DashboardCard {...cardProps("projection", 0.32)}>
-          <ProjectionCard expense={Number(summary?.expense ?? 0)} byCategory={summary?.by_category ?? []} />
-        </DashboardCard>
-        )}
-
-        {visible("cards") && (
-        <DashboardCard {...cardProps("cards", 0.36)}>
-          <CardsMiniList holder={holder} />
-        </DashboardCard>
-        )}
+        {on("cards") && <DashboardCard {...card("cards", 0.12)}><CardsMiniList holder={holder} /></DashboardCard>}
+        {on("subscriptions") && <DashboardCard {...card("subscriptions", 0.15)}><SubscriptionsSection transactions={items} onOpen={edit} /></DashboardCard>}
+        {on("budgets") && <DashboardCard {...card("budgets", 0.18)} data-tour="budgets-section"><BudgetsSection categories={categories} /></DashboardCard>}
       </div>
 
-      {/* Filtros + tabela */}
-      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6">
-        <div className="flex flex-wrap items-center gap-2 mb-3">
-          {/* Mesmo seletor do topo: a lista fica longe do cabeçalho, e trocar
-              o mês do que se está lendo não deveria exigir voltar lá em cima. */}
-          <MonthStepper month={month} onShift={shiftMonth} compact />
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
-            className="px-2 py-1.5 text-xs border border-[var(--border)] rounded-lg bg-[var(--background)] text-[var(--text-secondary)]"
-            aria-label="Filtrar por tipo"
-          >
-            <option value="">Todos os tipos</option>
-            <option value="income">Receitas</option>
-            <option value="expense">Despesas</option>
-          </select>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-2 py-1.5 text-xs border border-[var(--border)] rounded-lg bg-[var(--background)] text-[var(--text-secondary)]"
-            aria-label="Filtrar por categoria"
-          >
-            <option value="">Todas as categorias</option>
-            {categories.filter((c) => c.is_active).map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar descrição…"
-            className="flex-1 min-w-40 px-3 py-1.5 text-xs border border-[var(--border)] rounded-lg bg-[var(--background)] text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-            aria-label="Buscar por descrição"
-          />
-          <button
-            onClick={() => handleExport("csv")}
-            className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-1.5"
-          >
-            <Download size={13} /> Exportar CSV
-          </button>
-          <button
-            onClick={() => handleExport("ofx")}
-            className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-1.5"
-          >
-            <Download size={13} /> Exportar OFX
-          </button>
-        </div>
-
-        {txnError && !txnLoading ? (
-          <ErrorState title="Não foi possível carregar as transações." onRetry={refetchTxns} />
-        ) : (
-          <TransactionsTable
-            transactions={txnList?.items ?? []}
-            isLoading={txnLoading}
-            onEdit={(txn) => { setEditingTxn(txn); setShowTransactionModal(true); }}
-            onDelete={handleDelete}
-            onPay={(txn) => payMutation.mutate(txn.id)}
-            onUnpay={(txn) => unpayMutation.mutate(txn.id)}
-          />
-        )}
+      <div ref={listRef} className="scroll-mt-28">
+        <Panel>
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <h2 className={`${TITLE} mr-2 whitespace-nowrap`}>Lançamentos de {monthLabel(month)}</h2>
+            <SearchField value={search} onChange={setSearch} ariaLabel="Buscar lançamentos" placeholder="Descrição, categoria ou valor" className="flex-1 min-w-[200px] max-w-sm" />
+            <div className="max-w-full overflow-x-auto md:ml-auto"><Segmented ariaLabel="Tipo de lançamento" value={kind} onChange={setKind} options={KINDS} /></div>
+            <Select
+              ariaLabel="Filtrar por categoria"
+              size="sm"
+              align="end"
+              value={categoryId}
+              onChange={setCategoryId}
+              options={[{ value: "", label: "Todas as categorias" }, ...categories.filter((c) => c.is_active).map((c) => ({ value: c.id, label: c.name }))]}
+            />
+          </div>
+          {list.isError ? <ErrorState title="Não foi possível carregar os lançamentos." onRetry={list.refetch} /> : (
+            <TransactionsTable
+              transactions={visible}
+              isLoading={list.isLoading}
+              empty={filtering ? { title: "Nada encontrado com esses filtros", description: "Tente outra palavra ou volte para “Tudo”." } : undefined}
+            />
+          )}
+        </Panel>
       </div>
 
-      {showTransactionModal && (
-        <TransactionModal
-          categories={categories}
-          editing={editingTxn}
-          onClose={() => { setShowTransactionModal(false); setEditingTxn(undefined); }}
-        />
-      )}
-      {showCategoryManager && (
-        <CategoryManager categories={categories} onClose={() => setShowCategoryManager(false)} />
-      )}
-      {showExport && (
-        <ExportReportModal month={month} origin="finances" onClose={() => setShowExport(false)} />
-      )}
-      {deletingTxn && (
-        <DeleteTransactionModal
-          txn={deletingTxn}
-          isPending={deleteMutation.isPending}
-          onConfirm={confirmDelete}
-          onClose={() => setDeletingTxn(undefined)}
-        />
-      )}
+      {managing && <CategoryManager categories={categories} onClose={() => setManaging(false)} />}
+      {reporting && <ExportReportModal month={month} origin="finances" onClose={() => setReporting(false)} />}
+      {dialogs}
     </div>
   );
 }

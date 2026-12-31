@@ -7,6 +7,8 @@ export interface FinanceCategory {
   category_type: "income" | "expense";
   color: string | null;
   icon: string | null;
+  /** Lugar na regra 50/30/20; null = fora dela. */
+  budget_group: "needs" | "wants" | "savings" | null;
   is_active: boolean;
 }
 
@@ -24,6 +26,10 @@ export interface FinanceTransaction {
   bank_account_name: string | null;
   to_bank_account_id: string | null;
   to_bank_account_name: string | null;
+  credit_card_id: string | null;
+  credit_card_name: string | null;
+  /** Mês de vencimento da fatura em que a compra entrou. */
+  invoice_month: string | null;
   transaction_date: string;
   due_date: string;
   is_paid: boolean;
@@ -45,22 +51,30 @@ export type TransactionSource =
   | "import_ofx"
   | "import_csv"
   | "card_invoice"
-  | "installment";
+  | "installment"
+  | "invoice_payment"
+  | "balance_adjustment";
 
 export interface TransactionList {
   items: FinanceTransaction[];
   total: number;
+  /** Somas do filtro inteiro, não só da página. */
+  income_total: number;
+  expense_total: number;
   page: number;
   per_page: number;
 }
 
 export interface TransactionFilters {
+  paid?: boolean;
+  order?: "asc" | "desc";
   date_from?: string;
   date_to?: string;
   category_id?: string;
   transaction_type?: "income" | "expense" | "transfer";
   search?: string;
   account_id?: string;
+  credit_card_id?: string;
   holder?: string;
   page?: number;
   per_page?: number;
@@ -70,6 +84,7 @@ export interface CategorySummary {
   category_id: string | null;
   category_name: string;
   category_color: string | null;
+  budget_group?: FinanceCategory["budget_group"];
   value: number;
   pct: number;
 }
@@ -99,12 +114,16 @@ export interface CreateTransactionInput {
   category_id?: string;
   bank_account_id?: string;
   to_bank_account_id?: string;
+  /** Compra no cartão: entra na fatura do ciclo, não sai da conta agora. */
+  credit_card_id?: string;
   transaction_date: string;
   /** Vencimento, se diferente da data de lançamento. Ausente = pago no ato. */
   due_date?: string;
   recurrence_rule?: string;
   /** >1 materializa N parcelas mensais; `amount` é o total da compra. */
   installments?: number;
+  /** Ausente = decide pela data. Ignorado em compra no cartão. */
+  is_paid?: boolean;
   tags?: string[];
 }
 
@@ -118,6 +137,7 @@ export async function createCategory(input: {
   category_type: "income" | "expense";
   color?: string;
   icon?: string;
+  budget_group?: FinanceCategory["budget_group"];
 }): Promise<FinanceCategory> {
   const res = await apiClient.post<FinanceCategory>("/finance/categories", input);
   return res.data;
@@ -125,7 +145,7 @@ export async function createCategory(input: {
 
 export async function updateCategory(
   id: string,
-  input: Partial<Pick<FinanceCategory, "name" | "color" | "icon" | "is_active">>
+  input: Partial<Pick<FinanceCategory, "name" | "color" | "icon" | "is_active" | "budget_group">>
 ): Promise<FinanceCategory> {
   const res = await apiClient.patch<FinanceCategory>(`/finance/categories/${id}`, input);
   return res.data;
@@ -137,7 +157,12 @@ export async function deleteCategory(id: string): Promise<void> {
 
 export async function listTransactions(filters: TransactionFilters): Promise<TransactionList> {
   const res = await apiClient.get<TransactionList>("/finance/transactions", { params: filters });
-  return { ...res.data, items: coerceNumbersInList(res.data.items ?? [], ["amount"] as const) };
+  return {
+    ...res.data,
+    items: coerceNumbersInList(res.data.items ?? [], ["amount"] as const),
+    income_total: Number(res.data.income_total ?? 0),
+    expense_total: Number(res.data.expense_total ?? 0),
+  };
 }
 
 export async function createTransaction(input: CreateTransactionInput): Promise<FinanceTransaction> {
@@ -145,11 +170,18 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
   return res.data;
 }
 
+/** null limpa o campo; ausente não mexe. */
+export type UpdateTransactionInput = {
+  [K in keyof Omit<CreateTransactionInput, "installments">]?: CreateTransactionInput[K] | null;
+} & { invoice_month?: string };
+
+/** `scope` vale para recorrências: só este mês, ou deste em diante. */
 export async function updateTransaction(
   id: string,
-  input: Partial<CreateTransactionInput>
+  input: UpdateTransactionInput,
+  scope: "one" | "future" = "one"
 ): Promise<FinanceTransaction> {
-  const res = await apiClient.patch<FinanceTransaction>(`/finance/transactions/${id}`, input);
+  const res = await apiClient.patch<FinanceTransaction>(`/finance/transactions/${id}`, input, { params: { scope } });
   return res.data;
 }
 
@@ -174,6 +206,10 @@ export async function deleteTransaction(
   scope: "one" | "future" | "all" = "one"
 ): Promise<void> {
   await apiClient.delete(`/finance/transactions/${id}`, { params: { scope } });
+}
+
+export async function restoreTransaction(id: string): Promise<void> {
+  await apiClient.post(`/finance/transactions/${id}/restore`);
 }
 
 export async function getFinanceSummary(

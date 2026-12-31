@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { invalidatePortfolios } from "@/hooks/usePositionActions";
 import {
   getPortfolioAudit,
   repairPortfolioFx,
@@ -22,23 +23,13 @@ export function useRepairPortfolioFx(portfolioId: string | null) {
   return useMutation({
     mutationFn: () => repairPortfolioFx(portfolioId!),
     onSuccess: (result) => {
-      const parts: string[] = [];
-      if (result.transactions_repaired > 0) {
-        parts.push(`${result.transactions_repaired} transação(ões) recalculada(s) com o câmbio do dia do lançamento`);
-      }
-      if (result.snapshots_cleared > 0) {
-        parts.push("o histórico do gráfico foi limpo e será recalculado");
-      }
+      const fixed = result.transactions_repaired;
       toast.success(
-        parts.length > 0
-          ? `${parts.join("; ")}.`
-          : "Nada a corrigir — câmbio e histórico já estavam certos."
+        fixed > 0
+          ? `${fixed === 1 ? "1 lançamento corrigido" : `${fixed} lançamentos corrigidos`} com o câmbio do dia de cada um.`
+          : result.snapshots_cleared > 0 ? "Histórico do gráfico refeito." : "Nada a corrigir: câmbio e histórico já estavam certos."
       );
-      // Toda leitura de posição muda junto com o custo recalculado.
-      queryClient.invalidateQueries({ queryKey: ["portfolio-audit", portfolioId] });
-      queryClient.invalidateQueries({ queryKey: ["portfolio-summary", portfolioId] });
-      queryClient.invalidateQueries({ queryKey: ["portfolio-performance", portfolioId] });
-      queryClient.invalidateQueries({ queryKey: ["portfolio-benchmark", portfolioId] });
+      invalidatePortfolios(queryClient);
     },
     onError: () => toast.error("Falha ao corrigir o câmbio das transações."),
   });

@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { useEffect, useRef } from "react";
-import { ThemeProvider } from "next-themes";
+import { ThemeProvider, useTheme } from "next-themes";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const queryClientRef = useRef<QueryClient | null>(null);
@@ -44,8 +44,28 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <ThemeProvider attribute="class" defaultTheme="dark">
       <QueryClientProvider client={queryClientRef.current}>
         {children}
-        <Toaster position="top-right" theme="dark" richColors />
+        <AppToaster />
       </QueryClientProvider>
     </ThemeProvider>
+  );
+}
+
+function AppToaster() {
+  const { resolvedTheme } = useTheme();
+  return (
+    <Toaster
+      position="bottom-right"
+      theme={resolvedTheme === "light" ? "light" : "dark"}
+      mobileOffset={{ bottom: 84 }}
+      toastOptions={{
+        classNames: {
+          toast: "!bg-[var(--surface)] !border-[var(--border-strong)] !text-[var(--text-primary)] !rounded-[13px] !shadow-[var(--shadow)]",
+          description: "!text-[var(--text-secondary)]",
+          success: "[&_[data-icon]]:!text-[var(--accent)]",
+          error: "[&_[data-icon]]:!text-[var(--danger)]",
+          actionButton: "!bg-transparent !text-[var(--accent)] !font-semibold !text-[13px]",
+        },
+      }}
+    />
   );
 }

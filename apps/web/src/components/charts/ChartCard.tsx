@@ -34,7 +34,7 @@ export function ChartCard({
   bare = false,
 }: ChartCardProps) {
   return (
-    <div className={bare ? "flex flex-col" : "bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card-sm)] shadow-[var(--shadow)] p-5 flex flex-col"}>
+    <div className={bare ? "flex flex-col" : "bg-[var(--card)] border border-[var(--border)] rounded-[var(--radius-card-sm)] shadow-[var(--shadow)] p-5 flex flex-col"}>
       {(title || actions) && (
         <div className="flex items-center justify-between mb-3">
           {title && <h3 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>}

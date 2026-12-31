@@ -53,7 +53,7 @@ export default function LoginPage() {
           </h1>
           <p className="text-sm text-[var(--text-muted)] mt-1">Gestão de investimentos profissional</p>
         </div>
-        <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-8 shadow-sm dark:shadow-none">
+        <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-8 shadow-sm dark:shadow-none">
           <h2 className="text-base font-medium text-[var(--text-primary)] mb-6">Entrar na conta</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input

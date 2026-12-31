@@ -43,7 +43,7 @@ export function ScenarioProjection({
   const maxValue = Math.max(...values.map((v) => v.value), 1);
 
   return (
-    <div className={bare ? "" : "border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}>
+    <div className={bare ? "" : "border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}>
       <div className="text-sm font-semibold text-[var(--text-primary)]">Cenários em 20 anos</div>
       <div className="text-[11.5px] text-[var(--text-secondary)] mt-0.5">
         Onde seu patrimônio poderia chegar sob três taxas reais de retorno diferentes
@@ -54,14 +54,14 @@ export function ScenarioProjection({
       <div className="flex items-end justify-center gap-6 mt-5.5" style={{ height: 250 }}>
         {values.map((v) => (
           <div key={v.key} className="flex-1 max-w-[150px] flex flex-col items-center justify-end h-full gap-2">
-            <span className="text-[12px] font-mono font-medium tabular-nums text-[var(--text-primary)]">
+            <span className="text-[12px] tabular-nums font-medium tabular-nums text-[var(--text-primary)]">
               {mask(formatBRLCompact(v.value))}
             </span>
             <div className="w-full flex items-end" style={{ height: 180 }}>
               <div className="w-full rounded-t-[8px] animate-grow-y" style={{ height: `${(v.value / maxValue) * 100}%`, background: v.color }} />
             </div>
             <span className="text-[11px] text-[var(--text-secondary)]">{v.label}</span>
-            <span className="text-[10px] text-[var(--text-muted)]">{(v.rate * 100).toFixed(0)}% a.a.</span>
+            <span className="text-[11px] text-[var(--text-muted)]">{(v.rate * 100).toFixed(0)}% a.a.</span>
           </div>
         ))}
       </div>
@@ -69,7 +69,7 @@ export function ScenarioProjection({
       <div className="mt-5 pt-4 border-t border-[var(--border)]">
         <div className="flex items-center gap-2 mb-1.5">
           <span className="text-[11px] text-[var(--text-secondary)] flex-1">Aporte mensal considerado</span>
-          <span className="font-mono text-[11.5px]" style={{ color: "var(--accent)" }}>{mask(formatBRLCompact(contrib))}</span>
+          <span className="tabular-nums text-[11.5px]" style={{ color: "var(--accent)" }}>{mask(formatBRLCompact(contrib))}</span>
         </div>
         <div className="flex gap-1.5 flex-wrap">
           {CONTRIB_OPTS.map((o) => (

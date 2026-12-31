@@ -7,6 +7,7 @@ import {
   confirmImportBatch,
   discardImportBatch,
   categorizeImportBatchWithAI,
+  type ImportBatch,
   type ImportRowUpdateInput,
 } from "@/lib/import-api";
 
@@ -39,10 +40,18 @@ export function useUpdateImportRow(batchId: string | null) {
   return useMutation({
     mutationFn: ({ rowId, input }: { rowId: string; input: ImportRowUpdateInput }) =>
       updateImportRow(rowId, input),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["finance", "import", batchId] });
+    // A lista pode ter centenas de linhas: troca só a que mudou, na hora.
+    onMutate: async ({ rowId, input }) => {
+      const key = ["finance", "import", batchId];
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<ImportBatch>(key);
+      if (before) queryClient.setQueryData<ImportBatch>(key, { ...before, rows: before.rows.map((r) => (r.id === rowId ? { ...r, ...input } : r)) });
+      return { before };
     },
-    onError: () => toast.error("Falha ao atualizar a linha."),
+    onError: (_err, _vars, context) => {
+      if (context?.before) queryClient.setQueryData(["finance", "import", batchId], context.before);
+      toast.error("Não deu para salvar essa mudança. Tente de novo.");
+    },
   });
 }
 
@@ -51,11 +60,8 @@ export function useConfirmImportBatch() {
   return useMutation({
     mutationFn: (batchId: string) => confirmImportBatch(batchId),
     onSuccess: (result) => {
-      toast.success(
-        result.skipped > 0
-          ? `${result.created} transações importadas (${result.skipped} não selecionadas).`
-          : `${result.created} transações importadas.`
-      );
+      const n = result.created;
+      toast.success(`${n} ${n === 1 ? "lançamento importado" : "lançamentos importados"}.${result.skipped > 0 ? ` ${result.skipped} ${result.skipped === 1 ? "ficou" : "ficaram"} de fora.` : ""}`);
       queryClient.invalidateQueries({ queryKey: ["finance"] });
     },
     onError: (err) => toast.error(errorMessage(err, "Falha ao confirmar a importação.")),
@@ -68,7 +74,7 @@ export function useCategorizeImportBatchWithAI() {
     mutationFn: (batchId: string) => categorizeImportBatchWithAI(batchId),
     onSuccess: (batch) => {
       queryClient.setQueryData(["finance", "import", batch.id], batch);
-      toast.success("Categorias sugeridas — confira antes de importar.");
+      toast.success("Categorias sugeridas. Confira antes de importar.");
     },
     onError: (err) => toast.error(errorMessage(err, "Falha ao sugerir categorias com IA.")),
   });

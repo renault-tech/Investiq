@@ -14,53 +14,55 @@
    --grid-line and --radius-card are new tokens the handoff introduced with
    no prior equivalent. */
 :root {
-  --background:    #F4F6F8;
-  --surface:       #FFFFFF;
-  --surface-2:     rgba(14,18,24,.05);
-  --surface-3:     rgba(14,18,24,.1);
-  --border:        rgba(14,18,24,.1);
-  --border-strong: rgba(14,18,24,.24);
+  /* Sem color-scheme o navegador pinta seus próprios controles (a lista de um
+     <select>, o calendário, a barra de rolagem) sempre no esquema claro: era
+     por isso que as listas saíam com letra clara sobre fundo branco. */
+  color-scheme: light;
 
-  /* --navy era a cor de ação primária pré-redesign (usada com text-white
-     em ~28 componentes: botões ativos, ícones de app, títulos de destaque).
-     Verde-escuro da mesma família do accent — mantém contraste com texto
-     branco (~5.3:1) sem precisar editar cada um desses arquivos. */
-  --navy:          #0A7C57;
+  --background:    #EEF1F3;
+  /* Opaca: menus, diálogos e tudo que flutua por cima de conteúdo. */
+  --surface:       #FFFFFF;
+  /* Translúcida: cartões apoiados no fundo da página, que tem uma luz ambiente
+     bem leve (body::before). É essa diferença que cria as camadas. */
+  --card:          rgba(255,255,255,.78);
+  /* Vidro: barra lateral, topo e menus. Sempre junto de backdrop-filter. */
+  --glass:         rgba(250,251,252,.72);
+  --glass-pop:     rgba(255,255,255,.9);
+  --surface-2:     rgba(16,24,32,.045);
+  --surface-3:     rgba(16,24,32,.09);
+  /* Botões e campos: branco no claro, um degrau acima do cartão no escuro. */
+  --control:       rgba(255,255,255,.86);
+  --border:        rgba(16,24,32,.1);
+  --border-strong: rgba(16,24,32,.2);
+  --hairline:      rgba(255,255,255,.9);
+
+  --navy:          #0B6E4F;
   /* --accent-override-light/dark: setadas via JS (useUIStore) quando o
      usuário escolhe uma cor em Configurações → Aparência. Sem override,
      caem no fallback (o verde padrão) — a troca de tema não precisa saber
-     qual cor está selecionada, só resolve a variável certa por cascata. */
-  --accent:        var(--accent-override-light, #12B981);
-  /* Texto/ícone POR CIMA de um fundo --accent. O verde padrão (fallback)
-     precisa de texto escuro — texto branco sobre ele reprova (~2.5:1). Mas
-     nem toda cor de --accent-override-light passa WCAG AA com esse mesmo
-     escuro (azul/roxo/rosa são saturados demais: ficam entre 3.36:1 e
-     4.16:1, abaixo do mínimo de 4.5:1) — --on-accent-override-light, setada
-     por useUIStore junto com --accent-override-light, escolhe branco ou
-     escuro por cor (accentPalette.ts calcula qual passa). */
-  --on-accent:     var(--on-accent-override-light, #04120D);
-  --accent-2:      #6D5AE0;
-  --danger:        #E23B34;
-  --warning:       #C98A0B;
-  /* Derivado de --accent (não um literal fixo) — trocar a cor de destaque
-     nas Configurações atualiza o glow junto, em qualquer tela, sem JS. */
-  --glow:          color-mix(in srgb, var(--accent) 12%, transparent);
+     qual cor está selecionada, só resolve a variável certa por cascata.
+     O tom claro serve de preenchimento E de texto sobre branco, então
+     precisa passar 4.5:1 nos dois papéis (o #12B981 anterior dava 2.5:1). */
+  --accent:        var(--accent-override-light, #0B7A55);
+  --on-accent:     var(--on-accent-override-light, #FFFFFF);
+  --accent-2:      #5B4BC4;
+  --danger:        #C4302B;
+  --on-danger:     #FFFFFF;
+  --warning:       #8A5A00;
+  --glow:          color-mix(in srgb, var(--accent) 11%, transparent);
 
-  --text-primary:  #0E1218;
-  --text-secondary:#5E6779;
-  /* Era #9AA1AE (~2.6:1 contra --surface) — abaixo do mínimo de 4.5:1 do
-     WCAG AA para texto normal. #646971 mantém o mesmo tom (só mais escuro)
-     e passa em todo fundo onde --text-muted aparece (surface, background,
-     surface-2, surface-3), com folga de pelo menos ~4.8:1.
-     Mantido de propósito na rodada de tokens de 2026-09: o design pedia
-     #8A93A2, que recai no mesmo patamar reprovado antes. */
-  --text-muted:    #646971;
+  --text-primary:  #11171D;
+  --text-secondary:#4C5662;
+  --text-muted:    #5F6873;
 
-  --shadow:        0 24px 60px rgba(14,18,24,.14);
-  --grid-line:      rgba(14,18,24,.06);
-  --radius-card:   18px;
-  --radius-card-sm:14px;
-  --radius-pill:   11px;
+  --shadow:        0 24px 64px -12px rgba(16,24,32,.24), 0 2px 6px rgba(16,24,32,.06);
+  --shadow-card:   0 1px 2px rgba(16,24,32,.05);
+  --grid-line:     rgba(16,24,32,.07);
+  --ambient-1:     color-mix(in srgb, var(--accent) 10%, transparent);
+  --ambient-2:     rgba(64,110,170,.09);
+  --radius-card:   16px;
+  --radius-card-sm:12px;
+  --radius-pill:   10px;
 
   /* Paleta categórica fixa para o gráfico de comparação de carteira x
      benchmarks — deliberadamente independente de --accent. --accent é
@@ -86,8 +88,8 @@
 
   /* Camadas de sobreposição sutil do design (gradiente vertical t4→t1 no
      fundo dos cards). Ficam por cima de --surface, que segue plano. */
-  --t1: rgba(14,18,24,.008);
-  --t4: rgba(255,255,255,.5);
+  --t1: rgba(255,255,255,.7);
+  --t4: rgba(255,255,255,.86);
 
   --font-scale: 1.0;
 }
@@ -102,43 +104,38 @@
 }
 
 .dark {
-  --background:    #07080A;
-  --surface:       #0E1116;
-  --surface-2:     rgba(255,255,255,.045);
-  --surface-3:     rgba(255,255,255,.1);
-  --border:        rgba(255,255,255,.07);
-  --border-strong: rgba(255,255,255,.2);
+  color-scheme: dark;
 
-  /* Mantido verde-escuro de propósito. O design pedia #7DF9C4 (menta
-     claro), mas aqui --navy é FUNDO de botão com text-white em 10+ telas
-     (Button, TransactionModal, CardModal, telas de auth...) — menta claro
-     sob texto branco dá ~1.2:1, ilegível. --accent é que assumiu o tom
-     claro do design, e ali funciona porque o texto por cima é escuro
-     (Button.tsx usa text-[#04120D]). */
-  --navy:          #12876A;
-  --accent:        var(--accent-override-dark, #7DF9C4);
-  /* No tema escuro todas as 6 cores selecionáveis passam WCAG AA com texto
-     escuro (mínimo 7.03:1) — --on-accent-override-dark ainda existe pela
-     simetria com o override do tema claro, mas hoje sempre resolve pro
-     mesmo #04120D (ver onDark em accentPalette.ts). */
+  --background:    #0B0E11;
+  --surface:       #161B20;
+  --card:          rgba(255,255,255,.034);
+  --glass:         rgba(15,19,23,.66);
+  --glass-pop:     rgba(26,31,37,.88);
+  --surface-2:     rgba(255,255,255,.05);
+  --surface-3:     rgba(255,255,255,.095);
+  --control:       rgba(255,255,255,.05);
+  --border:        rgba(255,255,255,.085);
+  --border-strong: rgba(255,255,255,.18);
+  --hairline:      rgba(255,255,255,.06);
+
+  --navy:          #12805F;
+  --accent:        var(--accent-override-dark, #67D9A6);
   --on-accent:     var(--on-accent-override-dark, #04120D);
-  --accent-2:      #8B7CFF;
-  --danger:        #FF6B6B;
-  --warning:       #F5C86B;
-  --glow:          color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-2:      #A99CF5;
+  --danger:        #F47C76;
+  --on-danger:     #2A0907;
+  --warning:       #E8BB62;
+  --glow:          color-mix(in srgb, var(--accent) 15%, transparent);
 
-  --text-primary:  #E9EDF2;
-  --text-secondary:#8A93A2;
-  /* Era #5C6270 (~3.1:1 contra --surface) — abaixo do mínimo de 4.5:1 do
-     WCAG AA para texto normal. #81899D mantém o mesmo tom (só mais claro)
-     e passa em todo fundo onde --text-muted aparece (surface, background,
-     surface-2, surface-3), com folga de pelo menos ~4.6:1.
-     Mantido de propósito na rodada de tokens de 2026-09: o design pedia
-     #3A4152, ainda mais escuro que o valor já reprovado acima. */
-  --text-muted:    #81899D;
+  --text-primary:  #ECEFF2;
+  --text-secondary:#A3ACB7;
+  --text-muted:    #8B949F;
 
-  --shadow:        0 24px 60px rgba(0,0,0,.5);
-  --grid-line:      rgba(255,255,255,.055);
+  --shadow:        0 28px 70px -12px rgba(0,0,0,.7), 0 2px 8px rgba(0,0,0,.3);
+  --shadow-card:   none;
+  --grid-line:     rgba(255,255,255,.06);
+  --ambient-1:     color-mix(in srgb, var(--accent) 9%, transparent);
+  --ambient-2:     rgba(76,120,190,.1);
 
   --chart-portfolio: #3987E5;
   --chart-cdi:        #D95926;
@@ -150,17 +147,14 @@
   --orange: #FF8A5C;
   --pink:   #F58BB8;
 
-  --t1: rgba(255,255,255,.008);
-  --t4: rgba(255,255,255,.035);
+  --t1: rgba(255,255,255,.026);
+  --t4: rgba(255,255,255,.044);
 }
 
-/* Tailwind v4 utility-generating theme — without this, font-sans/font-mono
-   never resolve to the Instrument Sans/Geist Mono variables next/font sets
-   up in layout.tsx, and the app silently renders in the system font stack
-   despite downloading both families. */
+/* Tailwind v4 só gera font-sans com a família certa se ela estiver aqui; a
+   variável vem do next/font, em layout.tsx. */
 @theme inline {
   --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-ibm-plex-mono), var(--font-geist-mono), ui-monospace, monospace;
 }
 
 html {
@@ -170,13 +164,77 @@ html {
 
 body {
   min-height: 100%;
-  letter-spacing: -.01em;
+  letter-spacing: -.006em;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 2px;
+/* Luz ambiente: duas manchas largas e fracas atrás de tudo. Sozinha quase não
+   se percebe; o que ela faz é dar ao vidro da barra lateral e do topo alguma
+   coisa para filtrar. Fixa e numa camada própria, para não repintar no scroll. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 40rem at 8% -8%, var(--ambient-1), transparent 70%),
+    radial-gradient(52rem 42rem at 104% 4%, var(--ambient-2), transparent 72%);
+}
+
+/* Camadas de vidro. O fallback opaco vale para quem não tem backdrop-filter e
+   para quem pede menos transparência no sistema. */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+.glass-pop {
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--hairline);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass, .glass-pop { background: var(--surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-pop { background: var(--surface); backdrop-filter: none; }
+}
+
+/* Controles nativos que restarem (option não herda a cor do select). */
+select option, select optgroup { background: var(--surface); color: var(--text-primary); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+/* Campo de formulário: um estilo só para input, lista e data. */
+.field {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--control);
+  color: var(--text-primary);
+  font-size: 14px;
+  transition: border-color .15s, background-color .15s, box-shadow .15s;
+}
+.field::placeholder { color: var(--text-muted); }
+.field:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text-primary) 32%, transparent); }
+.field:focus, .field:focus-within, .field[data-state="open"] {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--glow);
+}
+.field.field-sm { min-height: 36px; font-size: 13px; }
+.field:disabled { opacity: .55; cursor: not-allowed; }
+.field[aria-invalid="true"] { border-color: var(--danger); }
+/* Abaixo de 16px o Safari do iPhone dá zoom na página ao focar o campo. */
+@media (max-width: 767px) { .field { font-size: 16px; min-height: 46px; } .field.field-sm { font-size: 16px; min-height: 40px; } }
+
+/* Em camada, para que um campo que já mostra o foco pela moldura possa
+   dispensar o contorno com outline-none. */
+@layer base {
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
 ::-webkit-scrollbar { width: 9px; height: 9px; }
@@ -195,8 +253,16 @@ body {
    (ver TickerStrip em TopBar.tsx) e desliza exatamente metade da própria
    largura — como as duas metades são idênticas, o corte é invisível e o
    loop parece contínuo, sem precisar recalcular nada em JS. */
+@keyframes sheetIn { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes popIn { from { opacity: 0; transform: translateY(-4px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes tickerScroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
+.animate-pop { animation: popIn .14s cubic-bezier(.2,.8,.3,1) both; }
+.animate-fade { animation: fadeIn .16s both; }
+.animate-sheet { animation: sheetUp .26s cubic-bezier(.2,.8,.25,1) both; }
+@media (min-width: 640px) { .animate-sheet { animation-name: sheetIn; } }
 .animate-rise-up { animation: riseUp .5s both; }
 .animate-slide-in { animation: slideIn .32s cubic-bezier(.3,0,.2,1) both; }
 .animate-draw { stroke-dasharray: 1200; animation: draw 1.6s cubic-bezier(.6,0,.2,1) both; }

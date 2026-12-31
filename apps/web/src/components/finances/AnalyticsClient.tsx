@@ -2,203 +2,118 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowDownCircle, ArrowUpCircle, Flame, Layers, PiggyBank, Timer } from "lucide-react";
+import { ChartColumn } from "lucide-react";
 import { useAnalytics } from "@/hooks/useAnalytics";
-import { useAccounts } from "@/hooks/useAccounts";
-import { useFinanceScopeStore } from "@/store/useFinanceScopeStore";
-import { ErrorState } from "@/components/ui/ErrorState";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { Select } from "@/components/ui/Input";
-import { formatBRLExact, formatBRLCompact, formatPct } from "@/components/charts/chartTheme";
-import { ChartSkeleton } from "@/components/charts/ChartSkeleton";
-import { CategoryTrendList } from "./CategoryTrendList";
-import { CategoryMatrix } from "./CategoryMatrix";
-import { CategoryBars } from "./CategoryBars";
+import { useMask } from "@/hooks/useMask";
+import type { CategoryTrend } from "@/lib/analytics-api";
+import { formatBRL } from "@/lib/money";
 import { formatDecimal } from "@/lib/number-format";
-import { buildHolderOptions } from "@/lib/holders";
+import { useFinanceScopeStore } from "@/store/useFinanceScopeStore";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Panel } from "@/components/ui/Panel";
+import { Segmented } from "@/components/ui/Segmented";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { AccountsBar } from "./AccountsBar";
+import { CategoryMonths } from "./CategoryMonths";
 
-const SavingsRateChart = dynamic(
-  () => import("./SavingsRateChart").then((m) => m.SavingsRateChart),
-  { ssr: false, loading: () => <ChartSkeleton /> }
-);
+const IncomeExpenseChart = dynamic(() => import("./IncomeExpenseChart").then((m) => m.IncomeExpenseChart), { ssr: false, loading: () => <Skeleton className="h-full" /> });
 
-const HORIZONS = [3, 6, 12] as const;
+type Horizon = "3" | "6" | "12";
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: typeof Flame;
-  label: string;
-  value: string;
-  hint?: string;
-}) {
+function Stat({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: string }) {
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4">
-      <div className="flex items-center gap-2 text-[var(--text-muted)] mb-1">
-        <Icon size={14} />
-        <span className="text-xs">{label}</span>
-      </div>
-      <p className="font-mono text-xl text-[var(--text-primary)]">{value}</p>
-      {hint && <p className="text-xs text-[var(--text-muted)] mt-0.5">{hint}</p>}
+    <div className="min-w-0">
+      <div className="text-[12.5px] text-[var(--text-secondary)]">{label}</div>
+      <div className="text-[clamp(18px,1.5vw,24px)] font-semibold tracking-[-.02em] tabular-nums mt-0.5" style={{ color: tone }}>{value}</div>
+      {note && <div className="text-[12.5px] text-[var(--text-muted)]">{note}</div>}
     </div>
   );
 }
 
+/** O que saiu do costume neste mês, do maior desvio em reais para o menor. */
+function Changes({ trends }: { trends: CategoryTrend[] }) {
+  const mask = useMask();
+  const rows = trends
+    .map((t) => ({ ...t, diff: t.current_amount - t.baseline_median }))
+    .filter((t) => Math.abs(t.diff) >= 1)
+    .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+    .slice(0, 7);
+  if (rows.length === 0) return <p className="text-[13.5px] text-[var(--text-secondary)] py-8">Nada fora do costume este mês.</p>;
+  const max = Math.max(...rows.map((r) => Math.abs(r.diff)));
+  return (
+    <ul className="flex flex-col gap-3.5">
+      {rows.map((t) => {
+        const more = t.diff > 0;
+        return (
+          <li key={t.category_id ?? "none"}>
+            <div className="flex items-baseline gap-2 text-[13.5px]">
+              <span className="flex-1 min-w-0 truncate">{t.category_name}</span>
+              <span className={`tabular-nums font-medium ${more ? "text-[var(--danger)]" : "text-[var(--accent)]"}`}>{more ? "+" : "−"}{mask(formatBRL(Math.abs(t.diff)))}</span>
+            </div>
+            <div className="h-1 rounded-full bg-[var(--surface-3)] mt-1.5"><div className="h-full rounded-full" style={{ width: `${Math.max(2, (Math.abs(t.diff) / max) * 100)}%`, background: more ? "var(--danger)" : "var(--accent)" }} /></div>
+            <div className="text-[12.5px] text-[var(--text-muted)] mt-1 tabular-nums">{mask(formatBRL(t.current_amount))} agora, {t.baseline_median > 0 ? `${mask(formatBRL(t.baseline_median))} de costume` : "nada de costume"}</div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function AnalyticsClient() {
-  const [months, setMonths] = useState<(typeof HORIZONS)[number]>(6);
-  // Mesma carteira ativa de /finances — trocar lá também muda a análise aqui.
-  const activeAccountId = useFinanceScopeStore((s) => s.activeAccountId);
-  const setActiveAccountId = useFinanceScopeStore((s) => s.setActiveAccountId);
-  const [holder, setHolder] = useState("");
-  const { data: accounts = [] } = useAccounts();
-  const activeAccount = accounts.find((a) => a.id === activeAccountId);
-  const holderOptions = buildHolderOptions(accounts);
-  const { data, isLoading, isError, refetch } = useAnalytics(months, activeAccountId, holder || undefined);
+  const mask = useMask();
+  const [horizon, setHorizon] = useState<Horizon>("6");
+  const accountId = useFinanceScopeStore((s) => s.activeAccountId);
+  const holder = useFinanceScopeStore((s) => s.holder);
+  const { data, isLoading, isError, refetch } = useAnalytics(Number(horizon), accountId, holder || undefined);
 
-  const latestSavingsRate = data?.savings_series.at(-1)?.savings_rate ?? null;
-  const periodIncome = data?.savings_series.reduce((sum, m) => sum + Number(m.income), 0) ?? 0;
-  const periodExpense = data?.savings_series.reduce((sum, m) => sum + Number(m.expense), 0) ?? 0;
-
-  // Ranking por categoria no período inteiro (soma das colunas do
-  // comparativo mês a mês) — reaproveita os mesmos dados já buscados para a
-  // matriz, sem precisar de outra chamada à API.
-  const topCategories = (data?.category_matrix ?? [])
-    .map((row) => ({ ...row, total: row.values.reduce((sum, v) => sum + Number(v), 0) }))
-    .filter((row) => row.total > 0)
-    .sort((a, b) => b.total - a.total);
-  const topCategoriesTotal = Math.max(1, topCategories.reduce((sum, r) => sum + r.total, 0));
-  const topCategoriesBars = topCategories.map((row) => ({
-    category_id: row.category_id,
-    category_name: row.category_name,
-    category_color: row.category_color,
-    value: row.total,
-    pct: row.total / topCategoriesTotal,
-  }));
+  const series = data?.savings_series ?? [];
+  const income = series.reduce((s, m) => s + m.income, 0);
+  const expense = series.reduce((s, m) => s + m.expense, 0);
+  const saved = income > 0 ? (income - expense) / income : null;
+  const money = (v: number) => mask(formatBRL(v));
+  const empty = !!data && income === 0 && expense === 0;
 
   return (
-    <div className="p-[26px_30px_60px] flex flex-col gap-[18px]">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h1 className="text-xl font-semibold text-[var(--text-primary)]">Análise financeira</h1>
-          {activeAccount && (
-            <button
-              onClick={() => setActiveAccountId(null)}
-              title="Clique para ver o consolidado"
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded-lg border transition-colors"
-              style={{ borderColor: "var(--accent)", color: "var(--accent)", background: "var(--glow)" }}
-            >
-              <Layers size={12} /> {activeAccount.name}
-            </button>
-          )}
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {holderOptions.length > 1 && (
-            <Select
-              value={holder}
-              onChange={(e) => setHolder(e.target.value)}
-              aria-label="Filtrar análise por titular"
-              className="!py-1.5 text-xs"
-            >
-              {holderOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </Select>
-          )}
-          <div className="flex rounded-[9px] border border-[var(--border)] overflow-hidden">
-            {HORIZONS.map((h) => (
-              <button
-                key={h}
-                onClick={() => setMonths(h)}
-                className="px-3 py-1.5 text-xs transition-colors"
-                style={{
-                  background: months === h ? "var(--surface-3)" : "transparent",
-                  color: months === h ? "var(--text-primary)" : "var(--text-secondary)",
-                }}
-              >
-                {h} meses
-              </button>
-            ))}
-          </div>
-        </div>
+    <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex-1 min-w-[min(100%,420px)]"><AccountsBar /></div>
+        <Segmented ariaLabel="Período da análise" value={horizon} onChange={setHorizon} options={[{ value: "3", label: "3 meses" }, { value: "6", label: "6 meses" }, { value: "12", label: "1 ano" }]} />
       </div>
 
-      {isError && !isLoading ? (
-        <ErrorState title="Não foi possível carregar a análise." onRetry={refetch} />
-      ) : isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-20" />
-          ))}
-        </div>
-      ) : data ? (
+      {isError ? <Panel><ErrorState title="Não foi possível carregar a análise." onRetry={refetch} /></Panel> : isLoading || !data ? (
+        <><Skeleton className="h-[108px] rounded-[var(--radius-card)]" /><Skeleton className="h-[400px] rounded-[var(--radius-card)]" /></>
+      ) : empty ? (
+        <Panel><EmptyState icon={ChartColumn} title="Ainda não há o que analisar" description="Lance ou importe pelo menos um mês de movimento e a comparação aparece aqui." /></Panel>
+      ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <StatCard
-              icon={Flame}
-              label="Burn rate"
-              value={formatBRLExact(Number(data.burn_rate))}
-              hint="despesa média dos últimos 3 meses fechados"
-            />
-            <StatCard
-              icon={PiggyBank}
-              label="Taxa de poupança"
-              value={latestSavingsRate === null ? "—" : formatPct(Number(latestSavingsRate))}
-              hint="do mês corrente"
-            />
-            <StatCard
-              icon={Timer}
-              label="Fôlego"
-              value={data.runway_months === null ? "—" : `${formatDecimal(Number(data.runway_months), 1)} meses`}
-              hint="saldo consolidado ÷ burn rate"
-            />
-            <StatCard
-              icon={ArrowUpCircle}
-              label="Receitas no período"
-              value={formatBRLCompact(periodIncome)}
-              hint={`${months} meses`}
-            />
-            <StatCard
-              icon={ArrowDownCircle}
-              label="Despesas no período"
-              value={formatBRLCompact(periodExpense)}
-              hint={`${months} meses`}
-            />
+          <Panel>
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-5">
+              <Stat label="Gasto médio por mês" value={money(data.burn_rate)} note="últimos 3 meses fechados" />
+              <Stat label="Sobra da renda" value={saved === null ? "Sem receita" : `${Math.round(saved * 100)}%`} note={saved === null ? undefined : `${money(Math.abs(income - expense))} no período`} tone={saved !== null && saved < 0 ? "var(--danger)" : undefined} />
+              <Stat label="O saldo paga" value={data.runway_months === null ? "Sem gastos" : `${formatDecimal(data.runway_months, 1)} meses`} note="de contas, sem nenhuma entrada" />
+              <Stat label="Receitas" value={money(income)} note="no período" />
+              <Stat label="Despesas" value={money(expense)} note="no período" />
+            </div>
+          </Panel>
+
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Panel
+              title="Receitas e despesas"
+              aside={<span className="flex gap-4">
+                <span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-[3px] bg-[var(--accent)]" aria-hidden />Receitas</span>
+                <span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-[3px] bg-[var(--text-muted)]" aria-hidden />Despesas</span>
+              </span>}
+            >
+              <div className="h-[340px]"><IncomeExpenseChart series={series} /></div>
+              <p className="text-[12.5px] text-[var(--text-muted)] mt-3">A porcentagem é quanto sobrou da renda em cada mês.</p>
+            </Panel>
+            <Panel title="O que mudou este mês"><Changes trends={data.category_trends} /></Panel>
           </div>
 
-          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
-              Receitas, despesas e taxa de poupança
-            </h2>
-            <div style={{ height: 280 }}>
-              <SavingsRateChart series={data.savings_series} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">Tendência por categoria</h2>
-              <p className="text-xs text-[var(--text-muted)] mb-2">
-                Gasto do mês contra a mediana dos últimos 6 meses fechados.
-              </p>
-              <CategoryTrendList trends={data.category_trends} />
-            </div>
-
-            <div className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">Maiores categorias</h2>
-              <p className="text-xs text-[var(--text-muted)] mb-2">Soma do período de {months} meses.</p>
-              <CategoryBars byCategory={topCategoriesBars} />
-            </div>
-
-            <div className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4 lg:col-span-3">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-3">Comparativo mês a mês</h2>
-              <CategoryMatrix months={data.months} rows={data.category_matrix} />
-            </div>
-          </div>
+          <Panel title="Categorias mês a mês"><CategoryMonths months={data.months} rows={data.category_matrix} /></Panel>
         </>
-      ) : null}
+      )}
     </div>
   );
 }

@@ -63,8 +63,8 @@ export function DonutBreakdown({ items, ariaLabel, legendColumns = 1, size = 156
         <DonutRing segments={slices.map((s) => ({ fraction: s.weight, color: s.color }))} size={size} strokeWidth={Math.round(size * 0.11)} />
         {top && (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-            <div className="font-mono text-[20px] font-medium text-[var(--text-primary)] tabular-nums">{formatPct(top.weight)}</div>
-            <div className="text-[10.5px] text-[var(--text-muted)] truncate max-w-full">{top.name}</div>
+            <div className="tabular-nums text-[20px] font-medium text-[var(--text-primary)] tabular-nums">{formatPct(top.weight)}</div>
+            <div className="text-[11px] text-[var(--text-muted)] truncate max-w-full">{top.name}</div>
           </div>
         )}
       </div>

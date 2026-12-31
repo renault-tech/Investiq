@@ -56,12 +56,12 @@ export function AssetHeader({ ticker, bars, fundamentals, onAnalyze, analyzing }
         )}
         {last && (
           <div className="flex items-baseline gap-2 mt-2">
-            <span className="text-xl font-semibold font-mono text-[var(--text-primary)]">
+            <span className="text-xl font-semibold tabular-nums text-[var(--text-primary)]">
               {formatBRL(last.close)}
             </span>
             {changePct !== null && (
               <span
-                className={`flex items-center text-sm font-mono ${
+                className={`flex items-center text-sm tabular-nums ${
                   positive ? "text-[var(--accent)]" : "text-[var(--danger)]"
                 }`}
               >

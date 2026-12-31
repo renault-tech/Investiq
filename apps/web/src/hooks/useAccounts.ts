@@ -1,15 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { apiErrorMessage } from "@/lib/api-error";
 import {
   listAccounts,
   createAccount,
   updateAccount,
   archiveAccount,
+  getAccountStatement,
+  adjustAccountBalance,
   type AccountInput,
 } from "@/lib/accounts-api";
 
 export function useAccounts() {
   return useQuery({ queryKey: ["finance", "accounts"], queryFn: listAccounts, staleTime: 30_000 });
+}
+
+export function useAccountStatement(id: string | null, month: string) {
+  return useQuery({
+    queryKey: ["finance", "accounts", id, "statement", month],
+    queryFn: () => getAccountStatement(id as string, month),
+    enabled: id !== null,
+    staleTime: 30_000,
+    placeholderData: (previous) => (previous?.account.id === id ? previous : undefined),
+  });
 }
 
 /** Saldo é derivado das transações, então qualquer lançamento muda as contas —
@@ -31,7 +44,7 @@ export function useCreateAccount() {
       toast.error(
         error?.response?.status === 409
           ? "Já existe uma conta com esse nome."
-          : "Falha ao criar conta."
+          : "Não foi possível criar a conta."
       ),
   });
 }
@@ -45,7 +58,7 @@ export function useUpdateAccount() {
       toast.success("Conta atualizada.");
       invalidate();
     },
-    onError: () => toast.error("Falha ao atualizar conta."),
+    onError: () => toast.error("Não foi possível atualizar a conta."),
   });
 }
 
@@ -57,6 +70,18 @@ export function useArchiveAccount() {
       toast.success("Conta arquivada.");
       invalidate();
     },
-    onError: () => toast.error("Falha ao arquivar conta."),
+    onError: () => toast.error("Não foi possível arquivar a conta."),
+  });
+}
+
+export function useAdjustBalance() {
+  const invalidate = useInvalidateAccounts();
+  return useMutation({
+    mutationFn: ({ id, balance }: { id: string; balance: number }) => adjustAccountBalance(id, balance),
+    onSuccess: () => {
+      toast.success("Saldo conferido com o banco.");
+      invalidate();
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Não foi possível ajustar o saldo.")),
   });
 }

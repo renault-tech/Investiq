@@ -45,7 +45,7 @@ function DonutTooltip({ active, payload }: { active?: boolean; payload?: { paylo
   if (!active || !payload?.length) return null;
   const slice = payload[0].payload;
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 shadow-[var(--shadow)] text-xs">
+    <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2 shadow-[var(--shadow)] text-xs">
       <p className="font-semibold text-[var(--text-primary)]">{slice.name}</p>
       <p className="text-[var(--text-secondary)] tabular-nums">
         {formatBRL(slice.value)} · {formatPct(slice.weight)}

@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { listPortfolios } from "@/lib/portfolio-api";
+import { Select } from "@/components/ui/Select";
 
 interface PortfolioSelectorProps {
   activeId: string | null;
@@ -16,24 +17,18 @@ export function PortfolioSelector({ activeId, onChange }: PortfolioSelectorProps
 
   return (
     <div className="mb-6">
-      <label className="block text-xs font-medium text-[var(--text-muted)] mb-2 uppercase tracking-wide">
+      <label className="block text-xs font-medium text-[var(--text-muted)] mb-2">
         Carteira para análise
       </label>
-      <select
-        value={activeId || ""}
-        onChange={(e) => onChange(e.target.value)}
+      <Select
         disabled={isLoading || portfolios.length === 0}
-        className="block w-full px-3 py-2 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--navy)] disabled:opacity-50 appearance-none"
-      >
-        <option value="" disabled>
-          {isLoading ? "Carregando..." : "Selecione uma carteira"}
-        </option>
-        {portfolios.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+        value={activeId || ""}
+        onChange={onChange}
+        options={[
+          { value: "", label: isLoading ? "Carregando..." : "Selecione uma carteira", disabled: true },
+          ...portfolios.map((p) => ({ value: p.id, label: p.name })),
+        ]}
+      />
     </div>
   );
 }

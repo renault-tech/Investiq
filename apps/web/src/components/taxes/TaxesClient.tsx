@@ -56,13 +56,13 @@ export function TaxesClient() {
 
       {/* Prejuízo a compensar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
-        <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
+        <div className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
           <div className="text-[11.5px] text-[var(--text-secondary)]">Prejuízo a compensar — Ações BR</div>
           <div className="text-[22px] font-semibold mt-1 tracking-[-.03em] text-[var(--text-primary)]">
             {apuration ? mask(formatBRLExact(apuration.loss_carry_forward_stock_br)) : "—"}
           </div>
         </div>
-        <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
+        <div className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
           <div className="text-[11.5px] text-[var(--text-secondary)]">Prejuízo a compensar — FIIs</div>
           <div className="text-[22px] font-semibold mt-1 tracking-[-.03em] text-[var(--text-primary)]">
             {apuration ? mask(formatBRLExact(apuration.loss_carry_forward_fii)) : "—"}
@@ -74,7 +74,7 @@ export function TaxesClient() {
           estados vazios ocupavam a altura de uma tela inteira. */}
       <div className="grid gap-[18px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
       {/* Apuração mensal */}
-      <section className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
+      <section className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
         <div className="text-sm font-semibold text-[var(--text-primary)] mb-1">Apuração mensal</div>
         <div className="text-[11.5px] text-[var(--text-secondary)] mb-4">
           Resultado realizado em vendas, mês a mês, custo médio ponderado
@@ -89,7 +89,7 @@ export function TaxesClient() {
               <thead>
                 <tr className="border-b border-[var(--border)]">
                   {["Mês", "Classe", "Vendido", "Resultado", "Isento", "Base tributável", "Imposto"].map((h) => (
-                    <th key={h} className="px-2.5 py-2.5 text-[11px] font-medium text-[var(--text-muted)] tracking-[.06em] uppercase whitespace-nowrap text-right first:text-left">
+                    <th key={h} className="px-2.5 py-2.5 text-[11px] font-medium text-[var(--text-muted)] whitespace-nowrap text-right first:text-left">
                       {h}
                     </th>
                   ))}
@@ -106,7 +106,7 @@ export function TaxesClient() {
                       <td className="px-2.5 py-2.5 text-right tabular-nums font-medium" style={{ color: resultColor }}>{mask(formatBRLExact(r.gross_result))}</td>
                       <td className="px-2.5 py-2.5 text-right">
                         {r.exempt && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ background: "var(--glow)", color: "var(--accent)" }}>
+                          <span className="px-1.5 py-0.5 rounded text-[11px] font-medium" style={{ background: "var(--glow)", color: "var(--accent)" }}>
                             isento
                           </span>
                         )}
@@ -123,7 +123,7 @@ export function TaxesClient() {
       </section>
 
       {/* DARF */}
-      <section data-tour="tax-darf" className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
+      <section data-tour="tax-darf" className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
         <div className="text-sm font-semibold text-[var(--text-primary)] mb-1">DARF do ano</div>
         <div className="text-[11.5px] text-[var(--text-secondary)] mb-4">
           Meses com imposto a pagar — confirme o vencimento e o código no e-CAC antes de pagar
@@ -156,7 +156,7 @@ export function TaxesClient() {
       </div>
 
       {/* Informe de rendimentos */}
-      <section data-tour="tax-informe" className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
+      <section data-tour="tax-informe" className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
         <div className="text-sm font-semibold text-[var(--text-primary)] mb-1">Informe de rendimentos</div>
         <div className="text-[11.5px] text-[var(--text-secondary)] mb-4">
           {informe ? `Resumo para a declaração — posição em ${new Date(`${informe.snapshot_date}T12:00:00`).toLocaleDateString("pt-BR")}` : "Resumo para a declaração"}
@@ -186,7 +186,7 @@ export function TaxesClient() {
                   <thead>
                     <tr className="border-b border-[var(--border)]">
                       {["Ativo", "Classe", "Qtd", "Custo total (bens e direitos)"].map((h) => (
-                        <th key={h} className="px-2.5 py-2 text-[11px] font-medium text-[var(--text-muted)] tracking-[.06em] uppercase whitespace-nowrap text-right first:text-left">
+                        <th key={h} className="px-2.5 py-2 text-[11px] font-medium text-[var(--text-muted)] whitespace-nowrap text-right first:text-left">
                           {h}
                         </th>
                       ))}

@@ -1,103 +1,56 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
-import { ImportBatch } from "@/lib/import-api";
-import { FinanceCategory } from "@/lib/finance-api";
+import type { ImportBatch } from "@/lib/import-api";
+import type { FinanceCategory } from "@/lib/finance-api";
 import { useUpdateImportRow } from "@/hooks/useImport";
-import { formatBRLExact } from "@/components/charts/chartTheme";
+import { formatDay } from "@/lib/dates";
+import { formatBRL } from "@/lib/money";
+import { Select } from "@/components/ui/Select";
 
-interface Props {
-  batch: ImportBatch;
-  categories: FinanceCategory[];
-}
-
-export function ImportReviewTable({ batch, categories }: Props) {
+export function ImportReviewTable({ batch, categories }: { batch: ImportBatch; categories: FinanceCategory[] }) {
   const updateRow = useUpdateImportRow(batch.id);
   const editable = batch.status === "pending";
+  const options = (type: "income" | "expense") => [
+    { value: "", label: "Sem categoria" },
+    ...categories.filter((c) => c.category_type === type && c.is_active).map((c) => ({ value: c.id, label: c.name, color: c.color ?? undefined })),
+  ];
+  const byType = { income: options("income"), expense: options("expense") };
 
   return (
-    <div className="overflow-x-auto max-h-[420px] overflow-y-auto border border-[var(--border)] rounded-lg">
-      <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-[var(--surface)]">
-          <tr className="text-left text-xs text-[var(--text-muted)] border-b border-[var(--border)]">
-            <th className="px-3 py-2 font-medium text-center">Incluir</th>
-            <th className="px-3 py-2 font-medium">Data</th>
-            <th className="px-3 py-2 font-medium">Descrição</th>
-            <th className="px-3 py-2 font-medium">Categoria</th>
-            <th className="px-3 py-2 font-medium text-right">Valor</th>
-          </tr>
-        </thead>
-        <tbody>
-          {batch.rows.map((row) => {
-            const categoryOptions = categories.filter(
-              (c) => c.category_type === row.transaction_type && c.is_active
-            );
-            return (
-              <tr
-                key={row.id}
-                className={`border-b border-[var(--border)] ${!row.is_selected ? "opacity-50" : ""}`}
-              >
-                <td className="px-3 py-2 text-center">
-                  <input
-                    type="checkbox"
-                    checked={row.is_selected}
-                    disabled={!editable}
-                    onChange={(e) =>
-                      updateRow.mutate({ rowId: row.id, input: { is_selected: e.target.checked } })
-                    }
-                    aria-label={`Incluir ${row.description}`}
-                  />
-                </td>
-                <td className="px-3 py-2 font-mono text-xs text-[var(--text-secondary)] whitespace-nowrap">
-                  {new Date(row.transaction_date).toLocaleDateString("pt-BR")}
-                </td>
-                <td className="px-3 py-2 text-[var(--text-primary)] max-w-64 truncate" title={row.description}>
-                  <span className="flex items-center gap-1.5">
-                    {row.description}
-                    {row.is_duplicate && (
-                      <span
-                        title="Já existe um lançamento parecido — confira antes de incluir"
-                        className="inline-flex items-center gap-1 text-[10px] text-[var(--warning)] border border-[var(--warning)] rounded px-1 shrink-0"
-                      >
-                        <AlertTriangle size={10} /> possível duplicata
-                      </span>
-                    )}
-                  </span>
-                </td>
-                <td className="px-3 py-2">
-                  <select
-                    value={row.category_id ?? ""}
-                    disabled={!editable}
-                    onChange={(e) =>
-                      updateRow.mutate({
-                        rowId: row.id,
-                        input: { category_id: e.target.value || null },
-                      })
-                    }
-                    aria-label={`Categoria de ${row.description}`}
-                    className="px-2 py-1 text-xs border border-[var(--border)] rounded-md bg-[var(--background)] text-[var(--text-primary)] disabled:opacity-60"
-                  >
-                    <option value="">Sem categoria</option>
-                    {categoryOptions.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td
-                  className={`px-3 py-2 text-right font-mono whitespace-nowrap ${
-                    row.transaction_type === "expense" ? "text-[var(--danger)]" : "text-[var(--accent)]"
-                  }`}
-                >
-                  {row.transaction_type === "expense" ? "−" : "+"}
-                  {formatBRLExact(Number(row.amount))}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <ul className="divide-y divide-[var(--border)]">
+      {batch.rows.map((row) => (
+        <li key={row.id} className={`grid grid-cols-[24px_minmax(0,1fr)_auto] md:grid-cols-[24px_64px_minmax(0,1fr)_200px_120px] items-center gap-x-3 gap-y-1.5 py-2.5 ${row.is_selected ? "" : "text-[var(--text-muted)]"}`}>
+          <input
+            type="checkbox"
+            checked={row.is_selected}
+            disabled={!editable}
+            onChange={(e) => updateRow.mutate({ rowId: row.id, input: { is_selected: e.target.checked } })}
+            aria-label={`Incluir ${row.description}`}
+            className="w-4 h-4 accent-[var(--accent)]"
+          />
+          <span className="hidden md:block text-[13px] text-[var(--text-secondary)] tabular-nums">{formatDay(row.transaction_date.slice(0, 10))}</span>
+          <span className="min-w-0">
+            <span className="block text-[14px] truncate" title={row.description}>{row.description}</span>
+            <span className="block text-[12.5px] text-[var(--text-muted)]">
+              <span className="md:hidden">{formatDay(row.transaction_date.slice(0, 10))}</span>
+              {row.is_duplicate && <span className="text-[var(--warning)] max-md:before:content-['\2002']">parecido com um que já existe</span>}
+            </span>
+          </span>
+          <span className={`md:order-last text-right text-[14px] font-medium tabular-nums whitespace-nowrap ${row.transaction_type === "income" && row.is_selected ? "text-[var(--accent)]" : ""}`}>
+            {row.transaction_type === "expense" ? "−" : "+"}{formatBRL(row.amount)}
+          </span>
+          <span className="col-start-2 col-span-2 md:col-auto min-w-0">
+            <Select
+              ariaLabel={`Categoria de ${row.description}`}
+              size="sm"
+              disabled={!editable}
+              value={row.category_id ?? ""}
+              onChange={(v) => updateRow.mutate({ rowId: row.id, input: { category_id: v || null } })}
+              options={byType[row.transaction_type]}
+            />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

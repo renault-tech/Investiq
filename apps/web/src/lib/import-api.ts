@@ -1,4 +1,5 @@
 import { apiClient } from "./api-client";
+import { coerceNumbersInList } from "./coerce";
 
 export type ImportFileType = "ofx" | "csv";
 export type ImportBatchStatus = "pending" | "confirmed" | "discarded";
@@ -33,6 +34,8 @@ export interface ImportRowUpdateInput {
   is_selected?: boolean;
 }
 
+const parseBatch = (batch: ImportBatch): ImportBatch => ({ ...batch, rows: coerceNumbersInList(batch.rows ?? [], ["amount"] as const) });
+
 export async function uploadStatement(file: File, bankAccountId?: string): Promise<ImportBatch> {
   const form = new FormData();
   form.append("file", file);
@@ -42,12 +45,12 @@ export async function uploadStatement(file: File, bankAccountId?: string): Promi
   const res = await apiClient.post<ImportBatch>("/finance/import", form, {
     timeout: 60_000,
   });
-  return res.data;
+  return parseBatch(res.data);
 }
 
 export async function getImportBatch(batchId: string): Promise<ImportBatch> {
   const res = await apiClient.get<ImportBatch>(`/finance/import/${batchId}`);
-  return res.data;
+  return parseBatch(res.data);
 }
 
 export async function updateImportRow(rowId: string, input: ImportRowUpdateInput): Promise<ImportRow> {
@@ -66,11 +69,11 @@ export async function discardImportBatch(batchId: string): Promise<void> {
   await apiClient.delete(`/finance/import/${batchId}`);
 }
 
-/** Sugere categoria via IA só para as linhas sem categoria — gasta o crédito
- * do próprio usuário, por isso é uma ação explícita, nunca automática. */
+/** Sugere categoria só para as linhas que ficaram sem. Usa a chave de IA do
+ *  usuário, então só roda quando ele pede. */
 export async function categorizeImportBatchWithAI(batchId: string): Promise<ImportBatch> {
   const res = await apiClient.post<ImportBatch>(`/finance/import/${batchId}/categorize-ai`, null, {
     timeout: 60_000,
   });
-  return res.data;
+  return parseBatch(res.data);
 }

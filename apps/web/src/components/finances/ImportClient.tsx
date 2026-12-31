@@ -1,153 +1,136 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Sparkles, Upload, FileText } from "lucide-react";
+import { FileText, FileUp, WandSparkles } from "lucide-react";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useFinance";
-import {
-  useUploadStatement,
-  useImportBatch,
-  useConfirmImportBatch,
-  useCategorizeImportBatchWithAI,
-  useDiscardImportBatch,
-} from "@/hooks/useImport";
+import { useCategorizeImportBatchWithAI, useConfirmImportBatch, useDiscardImportBatch, useImportBatch, useUploadStatement } from "@/hooks/useImport";
+import { formatBRL } from "@/lib/money";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Panel } from "@/components/ui/Panel";
+import { Segmented } from "@/components/ui/Segmented";
+import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ImportReviewTable } from "./ImportReviewTable";
 
+type Show = "all" | "uncategorized" | "duplicates";
+
 export function ImportClient() {
-  const [accountId, setAccountId] = useState("");
+  const { data: accounts = [] } = useAccounts();
+  const active = accounts.filter((a) => a.is_active);
+  const [picked, setPicked] = useState("");
+  // Com uma conta só não há o que escolher.
+  const accountId = picked || (active.length === 1 ? active[0].id : "");
   const [batchId, setBatchId] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [show, setShow] = useState<Show>("all");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { data: accounts = [] } = useAccounts();
   const { data: categories = [] } = useCategories();
-  const { data: batch, isLoading: batchLoading } = useImportBatch(batchId);
-  const uploadMutation = useUploadStatement();
-  const confirmMutation = useConfirmImportBatch();
-  const categorizeMutation = useCategorizeImportBatchWithAI();
-  const discardMutation = useDiscardImportBatch();
+  const { data: batch, isLoading } = useImportBatch(batchId);
+  const upload = useUploadStatement();
+  const confirm = useConfirmImportBatch();
+  const suggest = useCategorizeImportBatchWithAI();
+  const discard = useDiscardImportBatch();
 
-  const handleFile = async (file: File) => {
-    try {
-      const result = await uploadMutation.mutateAsync({ file, bankAccountId: accountId || undefined });
-      setBatchId(result.id);
-    } catch {
-      // O toast do hook já reporta o erro.
-    } finally {
-      if (inputRef.current) inputRef.current.value = "";
-    }
+  const send = (file?: File) => {
+    if (inputRef.current) inputRef.current.value = "";
+    if (file && !upload.isPending) upload.mutate({ file, bankAccountId: accountId || undefined }, { onSuccess: (r) => { setBatchId(r.id); setShow("all"); } });
   };
 
-  const handleConfirm = async () => {
-    if (!batchId) return;
-    await confirmMutation.mutateAsync(batchId);
-    setBatchId(null);
-  };
+  if (batchId && (isLoading || !batch)) {
+    return <div className="p-4 md:px-7 md:py-6"><Skeleton className="h-[420px] rounded-[var(--radius-card)]" /></div>;
+  }
 
-  const handleDiscard = async () => {
-    if (!batchId) return;
-    await discardMutation.mutateAsync(batchId);
-    setBatchId(null);
-  };
-
-  const selectedCount = batch?.rows.filter((r) => r.is_selected).length ?? 0;
-  const unclassifiedCount = batch?.rows.filter((r) => !r.category_id).length ?? 0;
+  if (batch) {
+    const selected = batch.rows.filter((r) => r.is_selected);
+    const sum = (type: "income" | "expense") => selected.filter((r) => r.transaction_type === type).reduce((s, r) => s + r.amount, 0);
+    const uncategorized = batch.rows.filter((r) => !r.category_id);
+    const duplicates = batch.rows.filter((r) => r.is_duplicate);
+    const rows = show === "uncategorized" ? uncategorized : show === "duplicates" ? duplicates : batch.rows;
+    const account = accounts.find((a) => a.id === batch.bank_account_id);
+    return (
+      <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14">
+        <Panel className="max-w-[1100px]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-semibold truncate">{batch.file_name}</h2>
+              <p className="text-[13px] text-[var(--text-secondary)] tabular-nums">
+                {selected.length} de {batch.rows.length} vão para {account?.name ?? "nenhuma conta"}: entradas de {formatBRL(sum("income"))} e saídas de {formatBRL(sum("expense"))}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" onClick={() => discard.mutate(batch.id, { onSuccess: () => setBatchId(null) })} loading={discard.isPending}>Descartar</Button>
+              {uncategorized.length > 0 && (
+                <Button variant="secondary" onClick={() => suggest.mutate(batch.id)} loading={suggest.isPending}><WandSparkles size={15} /> Sugerir categorias</Button>
+              )}
+              <Button onClick={() => confirm.mutate(batch.id, { onSuccess: () => setBatchId(null) })} loading={confirm.isPending} disabled={selected.length === 0}>
+                Importar {selected.length || ""}
+              </Button>
+            </div>
+          </div>
+          {batch.rows.length === 0 ? (
+            <EmptyState icon={FileText} title="Nenhum lançamento neste arquivo" description="Confira se o período escolhido no banco tinha movimento." />
+          ) : (
+            <>
+              {(uncategorized.length > 0 || duplicates.length > 0) && (
+                <Segmented
+                  className="mt-4"
+                  ariaLabel="Mostrar"
+                  value={show}
+                  onChange={setShow}
+                  options={[
+                    { value: "all", label: "Tudo" },
+                    { value: "uncategorized", label: `Sem categoria (${uncategorized.length})` },
+                    { value: "duplicates", label: `Parecidos (${duplicates.length})` },
+                  ]}
+                />
+              )}
+              <div className="mt-3">
+                {rows.length === 0 ? <p className="py-10 text-center text-[13.5px] text-[var(--text-secondary)]">Nenhum lançamento aqui.</p> : <ImportReviewTable batch={{ ...batch, rows }} categories={categories} />}
+              </div>
+            </>
+          )}
+        </Panel>
+      </div>
+    );
+  }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto w-full space-y-4">
-      <h1 className="text-xl font-semibold text-[var(--text-primary)]">Importar extrato</h1>
-      <p className="text-sm text-[var(--text-secondary)]">
-        Envie um arquivo OFX ou CSV do seu banco. Lançamentos parecidos com os que já existem vêm
-        marcados como possível duplicata e desmarcados por padrão — você decide o que entra.
-      </p>
-
-      {!batch && (
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-6 space-y-4">
-          <Select label="Conta de destino" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="">Sem conta específica</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-                {a.holder ? ` · ${a.holder}` : ""}
-              </option>
-            ))}
-          </Select>
-
-          <div
-            className="border-2 border-dashed border-[var(--border)] rounded-lg p-10 text-center cursor-pointer hover:border-[var(--border-strong)] transition-colors"
-            onClick={() => inputRef.current?.click()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const file = e.dataTransfer.files[0];
-              if (file) handleFile(file);
-            }}
-          >
-            <Upload className="mx-auto mb-2 text-[var(--text-muted)]" size={28} />
-            <p className="text-sm text-[var(--text-secondary)]">
-              Arraste um arquivo .ofx ou .csv aqui, ou clique para escolher
-            </p>
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".ofx,.csv,.txt"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleFile(file);
-              }}
-            />
-          </div>
-
-          {uploadMutation.isPending && (
-            <p className="text-sm text-[var(--text-muted)] text-center">Lendo o arquivo…</p>
-          )}
-        </div>
-      )}
-
-      {batchLoading && <p className="text-sm text-[var(--text-muted)]">Carregando…</p>}
-
-      {batch && (
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-4 space-y-4">
-          <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-            <FileText size={16} />
-            <span className="font-medium text-[var(--text-primary)]">{batch.file_name}</span>
-            <span className="text-[var(--text-muted)]">
-              · {batch.rows.length} lançamentos · {selectedCount} selecionados
-            </span>
-          </div>
-
-          {batch.rows.length === 0 ? (
-            <EmptyState icon={FileText} title="Nenhum lançamento encontrado no arquivo." />
-          ) : (
-            <ImportReviewTable batch={batch} categories={categories} />
-          )}
-
-          <div className="flex justify-end gap-2">
-            {unclassifiedCount > 0 && (
-              <Button
-                variant="secondary"
-                onClick={() => batchId && categorizeMutation.mutate(batchId)}
-                loading={categorizeMutation.isPending}
-              >
-                <Sparkles size={15} /> Sugerir com IA ({unclassifiedCount})
-              </Button>
-            )}
-            <Button variant="secondary" onClick={handleDiscard} loading={discardMutation.isPending}>
-              Descartar
-            </Button>
-            <Button
-              onClick={handleConfirm}
-              loading={confirmMutation.isPending}
-              disabled={selectedCount === 0}
-            >
-              Importar {selectedCount > 0 ? `(${selectedCount})` : ""}
-            </Button>
-          </div>
-        </div>
-      )}
+    <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] items-start">
+      <Panel title="Importar extrato">
+        <Select
+          label="Conta de destino"
+          value={accountId}
+          onChange={setPicked}
+          placeholder="Escolha a conta do extrato"
+          options={active.map((a) => ({ value: a.id, label: a.name, hint: a.holder ?? undefined }))}
+        />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); send(e.dataTransfer.files[0]); }}
+          disabled={upload.isPending}
+          className={`mt-4 w-full rounded-[14px] border border-dashed px-6 py-14 flex flex-col items-center gap-1 text-center transition-colors ${
+            dragging ? "border-[var(--accent)] bg-[var(--glow)]" : "border-[var(--border-strong)] hover:bg-[var(--surface-2)]"}`}
+        >
+          <FileUp size={26} className="text-[var(--text-secondary)] mb-2" aria-hidden />
+          <span className="text-[15px] font-medium">{upload.isPending ? "Lendo o arquivo" : "Solte o arquivo aqui ou clique para escolher"}</span>
+          <span className="text-[13px] text-[var(--text-secondary)]">OFX ou CSV</span>
+        </button>
+        <input ref={inputRef} type="file" accept=".ofx,.csv,.txt" className="hidden" aria-label="Arquivo do extrato" onChange={(e) => send(e.target.files?.[0])} />
+      </Panel>
+      <Panel title="Como funciona">
+        <ul className="flex flex-col gap-3.5 text-[13.5px] text-[var(--text-secondary)] leading-relaxed">
+          <li>No site ou app do banco, procure por “exportar extrato” e prefira o formato OFX: ele traz um código por lançamento e evita repetições.</li>
+          <li>Você confere tudo antes de gravar. O que for parecido com algo já lançado vem desmarcado.</li>
+          <li>As categorias saem das suas escolhas anteriores. Corrigiu uma vez, a próxima importação já acerta.</li>
+          <li>Fatura de cartão em PDF entra pela tela Cartões, no menu da fatura.</li>
+        </ul>
+      </Panel>
     </div>
   );
 }

@@ -98,7 +98,7 @@ function GoalCard({ goal, index, bare = false }: GoalCardProps) {
 
   return (
     <section
-      className={bare ? "py-3.5 first:pt-0 last:pb-0" : "border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}
+      className={bare ? "py-3.5 first:pt-0 last:pb-0" : "border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}
       style={bare ? undefined : { animationDelay: `${index * 0.05}s` }}
     >
       <div
@@ -120,13 +120,13 @@ function GoalCard({ goal, index, bare = false }: GoalCardProps) {
           </div>
           {/* ETA por aporte médio exigiria histórico de contribuições que a API não
               expõe aqui — mostramos o prazo/ritmo reais em vez de inventar uma conta. */}
-          <div className="text-[10.5px] text-[var(--text-muted)]">
+          <div className="text-[11px] text-[var(--text-muted)]">
             {status ? status.label : goal.target_date ? `Até ${formatDate(goal.target_date)}` : "Sem prazo definido"}
           </div>
         </div>
         <div className="text-right flex-shrink-0">
-          <div className="font-mono text-[12px] text-[var(--text-primary)]">{mask(formatBRLCompact(Number(goal.current_amount)))}</div>
-          <div className="font-mono text-[10px] text-[var(--text-muted)]">de {mask(formatBRLCompact(Number(goal.target_amount)))}</div>
+          <div className="tabular-nums text-[12px] text-[var(--text-primary)]">{mask(formatBRLCompact(Number(goal.current_amount)))}</div>
+          <div className="tabular-nums text-[11px] text-[var(--text-muted)]">de {mask(formatBRLCompact(Number(goal.target_amount)))}</div>
         </div>
       </div>
       <div className="h-[5px] rounded-full overflow-hidden mt-3" style={{ background: "var(--border)" }}>
@@ -249,7 +249,7 @@ export function GoalsClient() {
                 <button
                   key={card.id}
                   onClick={() => layout.restore(card.id)}
-                  className="flex items-center gap-1.5 text-[11.5px] px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] text-[var(--text-secondary)]"
+                  className="flex items-center gap-1.5 text-[11.5px] px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border-strong)] text-[var(--text-secondary)]"
                 >
                   + {card.label}
                 </button>

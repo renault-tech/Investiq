@@ -1,147 +1,98 @@
 "use client";
 
 import { useState } from "react";
+import { Check } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
+import { MoneyField } from "@/components/ui/MoneyField";
+import { Select } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
 import { useCreateAccount, useUpdateAccount } from "@/hooks/useAccounts";
 import { ACCOUNT_TYPE_LABELS, type Account, type AccountType } from "@/lib/accounts-api";
-import { parseBRNumber } from "@/lib/number-format";
+import { HolderSelect } from "./HolderSelect";
 
-interface Props {
-  editing?: Account;
-  onClose: () => void;
-}
+export const ACCOUNT_COLORS = ["#8A3FC7", "#EC7000", "#F2B705", "#0B7A55", "#1D6FD1", "#C4302B", "#0A8FA3", "#6B7684"] as const;
 
-const TYPES = Object.keys(ACCOUNT_TYPE_LABELS) as AccountType[];
-
-export function AccountModal({ editing, onClose }: Props) {
+export function AccountModal({ editing, onClose }: { editing?: Account; onClose: () => void }) {
   const [name, setName] = useState(editing?.name ?? "");
-  const [accountType, setAccountType] = useState<AccountType>(editing?.account_type ?? "checking");
+  const [type, setType] = useState<AccountType>(editing?.account_type ?? "checking");
   const [institution, setInstitution] = useState(editing?.institution ?? "");
   const [holder, setHolder] = useState(editing?.holder ?? "");
-  const [openingBalance, setOpeningBalance] = useState(
-    editing ? String(editing.opening_balance) : "0"
-  );
-  const [includeInTotal, setIncludeInTotal] = useState(editing?.include_in_total ?? true);
-  const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState<number | null>(editing?.opening_balance ?? null);
+  const [inTotal, setInTotal] = useState(editing?.include_in_total ?? true);
+  const [color, setColor] = useState<string>(editing?.color ?? ACCOUNT_COLORS[4]);
+  const [error, setError] = useState<string>();
+  const create = useCreateAccount();
+  const update = useUpdateAccount();
 
-  const createMutation = useCreateAccount();
-  const updateMutation = useUpdateAccount();
-  const isSaving = createMutation.isPending || updateMutation.isPending;
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      setError("Dê um nome para a conta.");
-      return;
-    }
-    // Campo vazio é saldo zero; texto que não vira número é erro. Saldo
-    // negativo é legítimo (conta no vermelho), então não filtra por sinal.
-    const balance = openingBalance.trim() ? parseBRNumber(openingBalance) : 0;
-    if (balance == null) {
-      setError("Saldo inicial inválido.");
-      return;
-    }
-
-    const payload = {
+    if (!name.trim()) return setError("Dê um nome para a conta.");
+    const input = {
       name: name.trim(),
-      account_type: accountType,
-      institution: institution.trim() || undefined,
-      holder: holder.trim() || undefined,
-      opening_balance: balance,
-      include_in_total: includeInTotal,
+      account_type: type,
+      institution: institution.trim() || (editing ? null : undefined),
+      holder: holder || (editing ? null : undefined),
+      opening_balance: opening ?? 0,
+      include_in_total: inTotal,
+      color,
     };
-
     try {
-      if (editing) {
-        await updateMutation.mutateAsync({ id: editing.id, input: payload });
-      } else {
-        await createMutation.mutateAsync(payload);
-      }
+      if (editing) await update.mutateAsync({ id: editing.id, input });
+      else await create.mutateAsync(input);
       onClose();
     } catch {
-      // O toast do hook já informa; manter o modal aberto para corrigir.
+      // o aviso já explicou; o formulário continua aberto
     }
   };
 
   return (
-    <Modal title={editing ? "Editar conta" : "Nova conta"} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <Input
-          label="Nome"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Nubank, Itaú, Carteira…"
-          maxLength={100}
-          autoFocus
-        />
-
+    <Modal
+      title={editing ? "Editar conta" : "Nova conta"}
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" form="account-form" loading={create.isPending || update.isPending}>Salvar</Button>
+        </>
+      }
+    >
+      <form id="account-form" noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <Input label="Nome" value={name} onChange={(e) => { setName(e.target.value); setError(undefined); }} error={error} placeholder="Nubank, Itaú, dinheiro na carteira" maxLength={100} autoFocus={!editing} />
         <div className="grid grid-cols-2 gap-3">
-          <Select
-            label="Tipo"
-            value={accountType}
-            onChange={(e) => setAccountType(e.target.value as AccountType)}
-          >
-            {TYPES.map((type) => (
-              <option key={type} value={type}>
-                {ACCOUNT_TYPE_LABELS[type]}
-              </option>
-            ))}
-          </Select>
-          <Input
-            label="Instituição"
-            value={institution}
-            onChange={(e) => setInstitution(e.target.value)}
-            placeholder="Opcional"
-            maxLength={100}
-          />
+          <Select label="Tipo" value={type} onChange={(v) => setType(v as AccountType)} options={Object.entries(ACCOUNT_TYPE_LABELS).map(([value, label]) => ({ value, label }))} />
+          <Input label="Banco" value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="Opcional" maxLength={100} />
         </div>
-
-        <Input
-          label="Titular"
-          value={holder}
-          onChange={(e) => setHolder(e.target.value)}
-          placeholder="Eu, Minha mãe…"
-          maxLength={80}
-        />
-        <p className="text-xs text-[var(--text-muted)] -mt-1">
-          Use o titular para separar contas que você administra para outra pessoa. Um filtro no
-          topo das Finanças mostra tudo junto ou só as contas de um titular.
-        </p>
-
-        <Input
+        <MoneyField
           label="Saldo inicial (R$)"
-          value={openingBalance}
-          onChange={(e) => setOpeningBalance(e.target.value)}
-          inputMode="decimal"
-          disabled={false}
+          value={opening}
+          onChange={setOpening}
+          hint={editing
+            ? "Quanto havia antes do primeiro lançamento. Para bater com o banco hoje, use Conferir saldo no extrato."
+            : "Quanto há na conta agora, antes de lançar qualquer coisa. Pode ser negativo."}
         />
-        <p className="text-xs text-[var(--text-muted)] -mt-1">
-          Quanto a conta tinha antes do primeiro lançamento registrado aqui. O saldo atual é
-          calculado a partir dele mais as transações.
-        </p>
-
-        <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-          <input
-            type="checkbox"
-            checked={includeInTotal}
-            onChange={(e) => setIncludeInTotal(e.target.checked)}
-            className="rounded border-[var(--border)]"
-          />
-          Somar no total consolidado
-        </label>
-
-        {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
-
-        <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button type="submit" loading={isSaving}>
-            Salvar
-          </Button>
+        <HolderSelect value={holder} onChange={setHolder} />
+        <div>
+          <span id="account-color" className="block text-[12.5px] font-medium text-[var(--text-secondary)] mb-1.5">Cor</span>
+          <div role="radiogroup" aria-labelledby="account-color" className="flex flex-wrap gap-2">
+            {ACCOUNT_COLORS.map((c, i) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={color === c}
+                aria-label={`Cor ${i + 1}`}
+                onClick={() => setColor(c)}
+                style={{ background: c }}
+                className={`w-8 h-8 rounded-full flex items-center justify-center text-white ${color === c ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface)]" : ""}`}
+              >
+                {color === c && <Check size={15} aria-hidden />}
+              </button>
+            ))}
+          </div>
         </div>
+        <Switch checked={inTotal} onChange={setInTotal} label="Somar no saldo total" hint="Desligue para uma conta que você só acompanha." />
       </form>
     </Modal>
   );

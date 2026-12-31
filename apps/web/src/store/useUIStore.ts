@@ -6,6 +6,15 @@ import { DEFAULT_TICKER_INSTRUMENTS } from "@/lib/market-instruments";
 export type Period = "1M" | "6M" | "1A" | "Tudo";
 export type Density = "comfortable" | "compact";
 
+/** Valores iniciais do formulário de lançamento, quando ele é aberto de um
+ *  contexto que já sabe a resposta (o cartão aberto, a conta do extrato). */
+export interface ComposerPreset {
+  type?: "expense" | "income" | "transfer";
+  accountId?: string;
+  cardId?: string;
+  date?: string;
+}
+
 interface UIStore {
   fontScale: number;
   sidebarCollapsed: boolean;
@@ -17,6 +26,13 @@ interface UIStore {
   /** Tickers (ex.: "^BVSP") mostrados na faixa de mercado do cabeçalho —
    *  ver lib/market-instruments.ts para a lista completa disponível. */
   tickerInstruments: string[];
+  tickerVisible: boolean;
+  /** Formulário de lançamento aberto (null = fechado). Fica aqui porque é
+   *  chamado do topo, do menu do celular, da busca e de dentro das telas. */
+  composer: ComposerPreset | null;
+  openComposer: (preset?: ComposerPreset) => void;
+  closeComposer: () => void;
+  setTickerVisible: (visible: boolean) => void;
   setFontScale: (scale: number) => void;
   toggleSidebar: () => void;
   togglePrivacy: () => void;
@@ -69,6 +85,11 @@ export const useUIStore = create<UIStore>()(
       accentColorId: DEFAULT_ACCENT_ID,
       density: "comfortable",
       tickerInstruments: DEFAULT_TICKER_INSTRUMENTS,
+      tickerVisible: true,
+      composer: null,
+      openComposer: (preset = {}) => set({ composer: preset }),
+      closeComposer: () => set({ composer: null }),
+      setTickerVisible: (visible) => set({ tickerVisible: visible }),
       setFontScale: (scale) => {
         const clamped = Math.min(1.5, Math.max(0.75, scale));
         set({ fontScale: clamped });
@@ -106,6 +127,7 @@ export const useUIStore = create<UIStore>()(
         accentColorId: s.accentColorId,
         density: s.density,
         tickerInstruments: s.tickerInstruments,
+        tickerVisible: s.tickerVisible,
       }),
       onRehydrateStorage: () => (state) => {
         if (state && typeof document !== "undefined") {

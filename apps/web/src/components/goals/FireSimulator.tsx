@@ -52,20 +52,20 @@ export function FireSimulator({ currentInvested }: { currentInvested: number }) 
           <div className="text-sm font-semibold text-[var(--text-primary)]">Independência financeira</div>
           <div className="text-[11.5px] text-[var(--text-secondary)] mt-0.5">Quando a carteira paga suas contas sozinha</div>
         </div>
-        <span className="text-[10px] font-semibold rounded-md px-1.5 py-0.5" style={{ color: "var(--accent)", background: "var(--glow)" }}>SIMULADOR</span>
+        <span className="text-[11px] font-semibold rounded-md px-1.5 py-0.5" style={{ color: "var(--accent)", background: "var(--glow)" }}>SIMULADOR</span>
       </div>
 
       <div className="flex items-baseline gap-3 mt-4.5 flex-wrap">
         <div>
-          <div className="font-mono font-medium text-[clamp(30px,3.6vw,44px)] tracking-[-.04em] leading-none whitespace-nowrap" style={{ color: "var(--accent)" }}>
+          <div className="tabular-nums font-medium text-[clamp(30px,3.6vw,44px)] tracking-[-.04em] leading-none whitespace-nowrap" style={{ color: "var(--accent)" }}>
             {wholeYears} anos{months > 0 ? ` e ${months} m` : ""}
           </div>
           <div className="text-[11.5px] text-[var(--text-secondary)] mt-1.5">até a liberdade</div>
         </div>
         <div className="ml-auto text-right">
-          <div className="text-[10.5px] text-[var(--text-secondary)]">Patrimônio alvo</div>
-          <div className="font-mono text-[18px] mt-0.5 whitespace-nowrap text-[var(--text-primary)]">{mask(formatBRLCompact(target))}</div>
-          <div className="text-[10.5px] text-[var(--text-secondary)] mt-0.5">regra dos 4%</div>
+          <div className="text-[11px] text-[var(--text-secondary)]">Patrimônio alvo</div>
+          <div className="tabular-nums text-[18px] mt-0.5 whitespace-nowrap text-[var(--text-primary)]">{mask(formatBRLCompact(target))}</div>
+          <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">regra dos 4%</div>
         </div>
       </div>
 
@@ -73,7 +73,7 @@ export function FireSimulator({ currentInvested }: { currentInvested: number }) 
         {bars.map((b, i) => (
           <div key={i} className="flex-1 h-full flex flex-col justify-end items-center gap-1">
             <div className="w-full rounded-t-[3px]" style={{ height: `${b.h}%`, background: i === bars.length - 1 ? "var(--accent)" : "var(--surface-3)" }} />
-            <span className="font-mono text-[8px] text-[var(--text-muted)]">{b.label}</span>
+            <span className="tabular-nums text-[11px] text-[var(--text-muted)]">{b.label}</span>
           </div>
         ))}
       </div>
@@ -86,7 +86,7 @@ export function FireSimulator({ currentInvested }: { currentInvested: number }) 
         <div key={row.label} className="mt-4">
           <div className="flex items-center gap-2 mb-1.5">
             <span className="text-[11px] text-[var(--text-secondary)] flex-1">{row.label}</span>
-            <span className="font-mono text-[11.5px]" style={{ color: "var(--accent)" }}>{row.fmt(row.value)}</span>
+            <span className="tabular-nums text-[11.5px]" style={{ color: "var(--accent)" }}>{row.fmt(row.value)}</span>
           </div>
           <div className="flex gap-1.5 flex-wrap">
             {row.opts.map((o) => (

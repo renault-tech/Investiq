@@ -1,9 +1,10 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { Button } from "@/components/ui/Button";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import type { FinanceTransaction } from "@/lib/finance-api";
+import { formatDay } from "@/lib/dates";
+import { displayName, seriesRole } from "@/lib/transactions";
 
 export type DeleteScope = "one" | "future" | "all";
 
@@ -14,116 +15,63 @@ interface DeleteTransactionModalProps {
   onClose: () => void;
 }
 
-/** Confirmação de exclusão — nomeia cada desfecho no próprio botão em vez de
- * encadear `window.confirm`s.
- *
- * Apagar uma parcela tinha dois `confirm()` em sequência: "OK apaga a série
- * inteira. Cancelar deixa você escolher apagar só esta parcela." Quem queria
- * desistir precisava cancelar duas vezes — "Cancelar" virou "próxima
- * pergunta", o oposto do que a palavra significa em todo o resto do sistema
- * operacional. E quem lia rápido e clicava OK achando "sim, apagar esta"
- * destruía a série inteira: a ação mais perigosa da tela ficava atrás do
- * botão de aparência mais inofensiva.
- *
- * Aqui cada desfecho é um botão com seu próprio rótulo, lado a lado — inclui
- * "esta e as futuras" (scope=future), que o back-end já suportava mas o
- * fluxo de confirm() nunca expunha por só ter dois botões disponíveis. */
+/** Excluir algo que se repete: cada desfecho é um botão com o próprio nome, em
+ *  vez de uma sequência de "tem certeza?". */
 export function DeleteTransactionModal({ txn, isPending, onConfirm, onClose }: DeleteTransactionModalProps) {
-  const isInstallment = (txn.installment_total ?? 0) > 1;
-  const label = txn.description || (txn.transaction_type === "income" ? "Receita" : "Despesa");
+  const role = seriesRole(txn);
+  const name = displayName(txn);
 
-  if (isInstallment) {
-    const remaining = txn.installment_total! - txn.installment_no! + 1;
-    // "Esta e as futuras" só é uma opção própria quando existe parcela
-    // anterior (senão é idêntica a "toda a série") e parcela seguinte (senão
-    // é idêntica a "só esta"). Na parcela 1, mostrá-la de qualquer jeito
-    // duplicava "toda a série" e o texto virava "As 0 já registradas antes
-    // continuam." — uma frase sobre parcelas que não existem.
-    const hasPast = txn.installment_no! > 1;
-    const showFutureOption = hasPast && remaining > 1;
+  if (role === "series") {
     return (
-      <Modal title="Excluir parcela" onClose={onClose} maxWidth="md">
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-[var(--text-secondary)]">
-            <span className="font-medium text-[var(--text-primary)]">&ldquo;{label}&rdquo;</span> é a parcela{" "}
-            {txn.installment_no}/{txn.installment_total}. O que você quer excluir?
-          </p>
-
-          <div className="flex flex-col gap-2">
-            <button
-              onClick={() => onConfirm("one")}
-              disabled={isPending}
-              className="text-left px-3.5 py-2.5 rounded-[11px] border border-[var(--border)] hover:border-[var(--danger)] hover:bg-[var(--surface-2)] transition-colors disabled:opacity-50"
-            >
-              <span className="block text-sm font-medium text-[var(--text-primary)]">Só esta parcela</span>
-              <span className="block text-xs text-[var(--text-muted)]">
-                As outras {txn.installment_total! - 1} continuam como estão.
-              </span>
-            </button>
-
-            {showFutureOption && (
-              <button
-                onClick={() => onConfirm("future")}
-                disabled={isPending}
-                className="text-left px-3.5 py-2.5 rounded-[11px] border border-[var(--border)] hover:border-[var(--danger)] hover:bg-[var(--surface-2)] transition-colors disabled:opacity-50"
-              >
-                <span className="block text-sm font-medium text-[var(--text-primary)]">
-                  Esta e as futuras ({remaining} parcelas)
-                </span>
-                <span className="block text-xs text-[var(--text-muted)]">
-                  As {txn.installment_no! - 1} já registradas antes continuam.
-                </span>
-              </button>
-            )}
-
-            <button
-              onClick={() => onConfirm("all")}
-              disabled={isPending}
-              className="text-left px-3.5 py-2.5 rounded-[11px] border border-[var(--border)] hover:border-[var(--danger)] hover:bg-[var(--surface-2)] transition-colors disabled:opacity-50"
-            >
-              <span className="block text-sm font-medium text-[var(--danger)]">
-                Toda a série ({txn.installment_total} parcelas)
-              </span>
-              <span className="block text-xs text-[var(--text-muted)]">Inclui as já pagas.</span>
-            </button>
-          </div>
-
-          <div className="flex justify-end pt-1">
-            <Button variant="ghost" size="sm" onClick={onClose} disabled={isPending}>
-              Cancelar
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      <ConfirmModal
+        title="Excluir recorrência"
+        message={<>Este é o primeiro mês de <span className="font-medium text-[var(--text-primary)]">{name}</span>. Excluir por aqui apaga a repetição inteira, com os meses já pagos. Para só parar de repetir, exclua a partir do próximo mês.</>}
+        confirmLabel="Excluir tudo"
+        isPending={isPending}
+        onConfirm={() => onConfirm("all")}
+        onClose={onClose}
+      />
     );
   }
 
+  const no = txn.installment_no ?? 1;
+  const total = txn.installment_total ?? 1;
+  const remaining = total - no + 1;
+  const options: { scope: DeleteScope; title: string; hint: string; danger?: boolean }[] =
+    role === "installment"
+      ? [
+          { scope: "one", title: "Só esta parcela", hint: `As outras ${total - 1} continuam como estão.` },
+          // Na primeira equivale à série toda; na última, a "só esta".
+          ...(no > 1 && remaining > 1
+            ? [{ scope: "future" as const, title: `Esta e as futuras (${remaining} parcelas)`, hint: `As ${no - 1} anteriores continuam.` }]
+            : []),
+          { scope: "all", title: `Toda a série (${total} parcelas)`, hint: "Inclui as já pagas.", danger: true },
+        ]
+      : [
+          { scope: "one", title: "Só este mês", hint: "Os outros meses continuam se repetindo." },
+          { scope: "future", title: "Este e os próximos", hint: `Para de repetir a partir de ${formatDay(txn.due_date)}. O histórico fica.` },
+          { scope: "all", title: "Todos os meses", hint: "Apaga também o histórico já pago.", danger: true },
+        ];
+
   return (
     <Modal
-      title="Excluir transação"
+      title={role === "installment" ? "Excluir parcela" : "Excluir recorrência"}
+      description={role === "installment" ? `${name}, parcela ${no} de ${total}` : name}
       onClose={onClose}
-      maxWidth="sm"
-      footer={
-        <>
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={isPending}>
-            Cancelar
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => onConfirm("one")}
-            loading={isPending}
-            disabled={isPending}
-          >
-            <Trash2 size={14} /> Excluir
-          </Button>
-        </>
-      }
     >
-      <p className="text-sm text-[var(--text-secondary)]">
-        Excluir <span className="font-medium text-[var(--text-primary)]">&ldquo;{label}&rdquo;</span>?
-        {txn.is_recurring && " A série recorrente inteira será encerrada — nenhuma ocorrência futura será criada."}
-      </p>
+      <div className="flex flex-col gap-2">
+        {options.map((o) => (
+          <button
+            key={o.scope}
+            onClick={() => onConfirm(o.scope)}
+            disabled={isPending}
+            className="text-left px-4 py-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--danger)] transition-colors disabled:opacity-50"
+          >
+            <span className={`block text-[14px] font-medium ${o.danger ? "text-[var(--danger)]" : ""}`}>{o.title}</span>
+            <span className="block text-[12.5px] text-[var(--text-muted)]">{o.hint}</span>
+          </button>
+        ))}
+      </div>
     </Modal>
   );
 }

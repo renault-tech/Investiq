@@ -46,5 +46,6 @@ export async function getAnalytics(
     ...data,
     savings_series: coerceNumbersInList(data.savings_series ?? [], ["income", "expense", "savings_rate"] as const),
     category_trends: coerceNumbersInList(data.category_trends ?? [], ["current_amount", "baseline_median", "pct_change"] as const),
+    category_matrix: (data.category_matrix ?? []).map((row) => ({ ...row, values: row.values.map(Number) })),
   };
 }

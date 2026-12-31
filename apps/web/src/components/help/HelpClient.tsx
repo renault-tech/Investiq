@@ -106,7 +106,7 @@ export function HelpClient() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-[12.5px] font-medium text-[var(--text-primary)]">{cat.title}</div>
-                <div className="text-[10.5px] text-[var(--text-muted)]">{count} artigo{count === 1 ? "" : "s"}</div>
+                <div className="text-[11px] text-[var(--text-muted)]">{count} artigo{count === 1 ? "" : "s"}</div>
               </div>
             </button>
           );
@@ -114,7 +114,7 @@ export function HelpClient() {
       </div>
 
       <section className="space-y-2">
-        <h2 className="text-[11px] tracking-[.1em] uppercase text-[var(--text-muted)]">
+        <h2 className="text-[11px] text-[var(--text-muted)]">
           Tutoriais
         </h2>
         {articles.length === 0 && (
@@ -132,7 +132,7 @@ export function HelpClient() {
               {article.steps.map((step, i) => (
                 <li key={i} className="flex gap-2.5 text-[12.5px] text-[var(--text-secondary)]">
                   <span
-                    className="flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-[10.5px] font-semibold"
+                    className="flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-semibold"
                     style={{ background: "var(--glow)", color: "var(--accent)" }}
                   >
                     {i + 1}
@@ -151,7 +151,7 @@ export function HelpClient() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-[11px] tracking-[.1em] uppercase text-[var(--text-muted)]">
+        <h2 className="text-[11px] text-[var(--text-muted)]">
           As telas do app
         </h2>
         {screens.map((screen) => (

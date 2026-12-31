@@ -123,7 +123,7 @@ export function TourBalloon({
         style={{ width: BALLOON_WIDTH, ...position }}
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="text-[10.5px] tracking-[.1em] uppercase text-[var(--accent)]">
+          <div className="text-[11px] text-[var(--accent)]">
             {screenLabel} · {index + 1}/{total}
           </div>
           <button

@@ -6,6 +6,8 @@ export interface OnboardingStatus {
   has_transaction: boolean;
   has_finance_transaction: boolean;
   has_goal: boolean;
+  has_account: boolean;
+  has_card: boolean;
 }
 
 export async function getOnboardingStatus(): Promise<OnboardingStatus> {

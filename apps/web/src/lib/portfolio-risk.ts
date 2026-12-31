@@ -1,4 +1,4 @@
-import type { BenchmarkPoint, PerformancePoint } from "./portfolio-api";
+import type { BenchmarkPoint } from "./portfolio-api";
 
 export interface RiskMetrics {
   sharpe: number | null;
@@ -7,18 +7,14 @@ export interface RiskMetrics {
   beta: number | null;
 }
 
+/** Retorno entre pontos seguidos de uma série "% acumulado desde o início". */
 function dailyReturns(cumulativePct: (number | null)[]): number[] {
-  // cumulativePct já vem como "% acumulado desde o início" (mesma série do
-  // BenchmarkChart) — diferença entre pontos consecutivos aproxima o
-  // retorno do período entre eles. Não é geometricamente exato (o correto
-  // seria (1+r2)/(1+r1)-1), mas para o intervalo curto entre pregões o erro
-  // é desprezível e evita reimportar toda a série de valor absoluto.
   const returns: number[] = [];
   for (let i = 1; i < cumulativePct.length; i++) {
     const prev = cumulativePct[i - 1];
     const curr = cumulativePct[i];
-    if (prev == null || curr == null) continue;
-    returns.push((curr - prev) / 100);
+    if (prev == null || curr == null || prev <= -100) continue;
+    returns.push((1 + curr / 100) / (1 + prev / 100) - 1);
   }
   return returns;
 }
@@ -30,11 +26,10 @@ function stdev(values: number[]): number {
   return Math.sqrt(variance);
 }
 
-/** Sharpe, volatilidade (anualizada, √252 pregões), máx. drawdown e beta vs
- * IBOV — tudo derivado da série que BenchmarkChart já usa (portfolio_pct/
- * cdi_pct/ibov_pct acumulados desde o início do período). CDI médio do
- * período como taxa livre de risco. Sem endpoint novo. */
-export function computeRiskMetrics(benchmark: BenchmarkPoint[], performance: PerformancePoint[]): RiskMetrics {
+/** Risco da carteira a partir da rentabilidade acumulada do gráfico. A maior
+ *  queda também sai dela, e não do valor em reais: um saque de R$ 20 mil
+ *  diminui o valor da carteira sem ninguém ter perdido dinheiro. */
+export function computeRiskMetrics(benchmark: BenchmarkPoint[]): RiskMetrics {
   if (benchmark.length < 3) return { sharpe: null, volatilityPct: null, maxDrawdownPct: null, beta: null };
 
   const portfolioReturns = dailyReturns(benchmark.map((b) => b.portfolio_pct));
@@ -61,19 +56,14 @@ export function computeRiskMetrics(benchmark: BenchmarkPoint[], performance: Per
     beta = varianceIbov > 0 ? covariance / varianceIbov : null;
   }
 
-  // Máx. drawdown a partir do valor absoluto da carteira (mais preciso que
-  // o % acumulado, que já é relativo ao início do período do gráfico).
-  let maxDrawdownPct: number | null = null;
-  if (performance.length > 1) {
-    let peak = performance[0].total_value;
-    let maxDrop = 0;
-    for (const p of performance) {
-      if (p.total_value > peak) peak = p.total_value;
-      const drop = peak > 0 ? (p.total_value - peak) / peak : 0;
-      if (drop < maxDrop) maxDrop = drop;
-    }
-    maxDrawdownPct = maxDrop * 100;
+  let peak = 1;
+  let worst = 0;
+  for (const point of benchmark) {
+    const level = 1 + point.portfolio_pct / 100;
+    peak = Math.max(peak, level);
+    worst = Math.min(worst, level / peak - 1);
   }
+  const maxDrawdownPct = worst * 100;
 
   return { sharpe, volatilityPct, maxDrawdownPct, beta };
 }

@@ -1,431 +1,230 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  ArrowLeftRight, ArrowUpDown, CheckCircle2, CircleDollarSign, Pencil, Repeat, RotateCcw, Tag, Trash2,
-} from "lucide-react";
-import { FinanceTransaction, TransactionSource } from "@/lib/finance-api";
-import { formatBRLExact } from "@/components/charts/chartTheme";
-
-/** Só o que não é digitado à mão ganha rótulo — marcar todo lançamento
- * poluiria a tabela, e "manual" é o caso comum. */
-const SOURCE_LABELS: Partial<Record<TransactionSource, string>> = {
-  import_ofx: "OFX",
-  import_csv: "CSV",
-  card_invoice: "Fatura",
-};
+import { ArrowLeftRight, ArrowUpDown, CreditCard as CardIcon, Landmark, Pencil, Receipt, Repeat, RotateCcw, Tag, Trash2 } from "lucide-react";
+import type { FinanceTransaction } from "@/lib/finance-api";
+import { useBulkTransactions, useCategories, usePayTransaction, useUnpayTransaction } from "@/hooks/useFinance";
+import { useMask } from "@/hooks/useMask";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Menu, MenuItem } from "@/components/ui/Menu";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { formatDay, monthLabel, relativeDay, todayISO } from "@/lib/dates";
+import { formatBRL } from "@/lib/money";
+import { displayName } from "@/lib/transactions";
+import { useTransactionDialogs } from "./useTransactionDialogs";
 
 export type SortKey = "due_date" | "transaction_date" | "description" | "amount";
 export type SortDir = "asc" | "desc";
 
-interface TransactionsTableProps {
-  transactions: FinanceTransaction[];
-  isLoading: boolean;
-  onEdit: (txn: FinanceTransaction) => void;
-  onDelete: (txn: FinanceTransaction) => void;
-  onPay: (txn: FinanceTransaction) => void;
-  onUnpay: (txn: FinanceTransaction) => void;
-  /** Drill-down opcional: quando presente, a linha vira clicável (fora dos
-   * botões de ação) e destaca a transação selecionada. */
-  onRowClick?: (txn: FinanceTransaction) => void;
-  selectedId?: string | null;
-  /** Ações em lote — opcionais. Sem nenhuma delas a coluna de checkbox e a
-   * barra de ações não aparecem, e a tabela se comporta como antes; é o que
-   * mantém os dois consumidores atuais funcionando sem alteração. */
-  onBulkPay?: (ids: string[]) => void;
-  onBulkDelete?: (ids: string[]) => void;
-  onBulkCategorize?: (ids: string[]) => void;
-}
-
-/** Lançamento comum, pago no mesmo dia, não precisa de selo nem de botão de
- * confirmação — só quando "pago" é uma pergunta de verdade (recorrência,
- * ocorrência projetada, ou vencimento diferente da data de lançamento) que
- * vale a poluição visual de mostrar o estado e deixar trocá-lo. */
-export function hasCheckableStatus(txn: FinanceTransaction): boolean {
-  // is_recurring_occurrence cobre a série em si e qualquer ocorrência já
-  // materializada dela (paga/editada) — sem isso, pagar uma ocorrência a
-  // "desligava" de is_recurring e o selo/Desfazer sumiam da hora pra noite.
-  return (
-    txn.is_recurring ||
-    txn.is_recurring_occurrence ||
-    txn.is_virtual ||
-    txn.due_date.slice(0, 10) !== txn.transaction_date.slice(0, 10)
-  );
-}
-
-/** Ordenação das colunas clicáveis, fora do componente para poder ser
- * testada direto.
- *
- * `due_date` e `transaction_date` são chaves distintas de propósito: a coluna
- * "Lançamento" exibe `transaction_date` e a "Vencimento" exibe `due_date` —
- * são datas diferentes sempre que o vencimento não cai no mesmo dia do
- * lançamento (recorrência, parcela, ocorrência projetada). Ligar o cabeçalho
- * "Lançamento" a `due_date` ordenaria por uma coluna que não é a que aparece
- * embaixo dele. `due_date` continua existindo como chave só para o `sortKey`
- * inicial, que replica a ordem padrão da API (`service.py` list_transactions,
- * `due_date.desc()`) sem depender de nenhum cabeçalho estar "ativo".
- *
- * O `Number()` em `amount` é defensivo: hoje `listTransactions` já coage o
- * Decimal-como-string na fronteira (finance-api.ts:140), então aqui chega
- * número. Se essa coerção sumir, ou se algum consumidor passar linhas não
- * coagidas, a comparação lexicográfica poria R$ 900 acima de R$ 1.000 — sem
- * erro de tipo, só a ordem errada na tela. Data em ISO ordena bem como
- * texto. */
-export function sortTransactions(
-  transactions: FinanceTransaction[],
-  key: SortKey,
-  dir: SortDir
-): FinanceTransaction[] {
+/** Ordenação das colunas, fora do componente para ser testada direto. O
+ *  Number() em `amount` é defensivo: texto poria R$ 900 acima de R$ 1.000. */
+export function sortTransactions(transactions: FinanceTransaction[], key: SortKey, dir: SortDir): FinanceTransaction[] {
   const rows = [...transactions];
   rows.sort((a, b) => {
-    let cmp = 0;
-    if (key === "due_date") cmp = a.due_date.localeCompare(b.due_date);
-    else if (key === "transaction_date") cmp = a.transaction_date.localeCompare(b.transaction_date);
-    else if (key === "description") cmp = (a.description ?? "").localeCompare(b.description ?? "");
-    else cmp = Number(a.amount) - Number(b.amount);
+    const cmp = key === "amount"
+      ? Number(a.amount) - Number(b.amount)
+      : (a[key] ?? "").localeCompare(b[key] ?? "");
     return dir === "asc" ? cmp : -cmp;
   });
   return rows;
 }
 
-function SortHeader({
-  label, active, dir, onClick,
-}: { label: string; active: boolean; dir: SortDir; onClick: () => void }) {
+/** Marcar e desmarcar só faz sentido onde "pago" é uma pergunta: contas com
+ *  vencimento, repetições e o que está pendente. Compra no cartão não: quem
+ *  quita é o pagamento da fatura. */
+export function hasCheckableStatus(txn: FinanceTransaction): boolean {
+  if (txn.credit_card_id || txn.source === "invoice_payment" || txn.source === "balance_adjustment") return false;
+  return !txn.is_paid || txn.is_recurring_occurrence || txn.due_date.slice(0, 10) !== txn.transaction_date.slice(0, 10);
+}
+
+const ICON = "w-8 h-8 inline-flex items-center justify-center rounded-[9px] text-[var(--text-muted)] hover:bg-[var(--surface-3)] transition-colors";
+
+function SortHeader({ label, active, dir, onClick, className = "" }: { label: string; active: boolean; dir: SortDir; onClick: () => void; className?: string }) {
   return (
-    <button
-      onClick={onClick}
-      className="flex items-center gap-1 font-medium hover:text-[var(--text-primary)]"
-      aria-label={`Ordenar por ${label}`}
-    >
+    <button onClick={onClick} className={`inline-flex items-center gap-1 h-8 font-medium hover:text-[var(--text-primary)] ${active ? "text-[var(--text-primary)]" : ""} ${className}`} aria-label={`Ordenar por ${label}`}>
       {label}
-      <ArrowUpDown
-        size={11}
-        className={active ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"}
-        style={{ transform: active && dir === "asc" ? "scaleY(-1)" : undefined }}
-      />
+      <ArrowUpDown size={12} aria-hidden style={{ opacity: active ? 1 : 0.5, transform: active && dir === "asc" ? "scaleY(-1)" : undefined }} />
     </button>
   );
 }
 
-export function TransactionsTable({
-  transactions, isLoading, onEdit, onDelete, onPay, onUnpay, onRowClick, selectedId,
-  onBulkPay, onBulkDelete, onBulkCategorize,
-}: TransactionsTableProps) {
+function Status({ txn, today }: { txn: FinanceTransaction; today: string }) {
+  if (txn.credit_card_id && txn.transaction_type !== "transfer") {
+    return <span className="text-[var(--text-muted)]">{txn.is_paid ? "fatura paga" : `fatura de ${monthLabel((txn.invoice_month ?? txn.due_date).slice(0, 7), { short: true })}`}</span>;
+  }
+  const income = txn.transaction_type === "income";
+  if (txn.is_paid) return <span className="text-[var(--text-muted)]">{income ? "recebido" : txn.transaction_type === "transfer" ? "feita" : "pago"}</span>;
+  const late = txn.due_date.slice(0, 10) < today;
+  return (
+    <span className="font-medium" style={{ color: late ? "var(--danger)" : "var(--warning)" }}>
+      {late ? (income ? "era para " : "venceu ") : income ? "entra " : "vence "}{relativeDay(txn.due_date)}
+    </span>
+  );
+}
+
+interface TransactionsTableProps {
+  transactions: FinanceTransaction[];
+  isLoading: boolean;
+  /** Presente = a linha abre os detalhes ao lado; ausente = abre a edição. */
+  onRowClick?: (txn: FinanceTransaction) => void;
+  selectedId?: string | null;
+  defaultDir?: SortDir;
+  empty?: { title: string; description?: string };
+}
+
+export function TransactionsTable({ transactions, isLoading, onRowClick, selectedId, defaultDir = "desc", empty }: TransactionsTableProps) {
+  const mask = useMask();
+  const pay = usePayTransaction();
+  const unpay = useUnpayTransaction();
+  const bulk = useBulkTransactions();
+  const { data: categories = [] } = useCategories();
+  const { edit, remove, dialogs } = useTransactionDialogs();
   const [sortKey, setSortKey] = useState<SortKey>("due_date");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const bulkEnabled = !!(onBulkPay || onBulkDelete || onBulkCategorize);
-  // Sem nenhum lançamento ligado a conta, a coluna é uma fileira de "—".
-  const showAccount = transactions.some((t) => t.bank_account_name || t.to_bank_account_name);
+  const [sortDir, setSortDir] = useState<SortDir>(defaultDir);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [working, setWorking] = useState(false);
+  const today = todayISO();
 
-  const sorted = useMemo(
-    () => sortTransactions(transactions, sortKey, sortDir),
-    [transactions, sortKey, sortDir]
-  );
+  const sorted = useMemo(() => sortTransactions(transactions, sortKey, sortDir), [transactions, sortKey, sortDir]);
+  // A seleção é o que está marcado E à vista: trocar de mês não pode deixar uma
+  // ação em lote alcançar linha que saiu da tela.
+  const selection = useMemo(() => sorted.filter((t) => checked.has(t.id)), [sorted, checked]);
+  const showWallet = transactions.some((t) => t.bank_account_name || t.credit_card_name);
 
-  // A seleção é derivada do que está na tela, nunca lida direto do Set: trocar
-  // de mês ou de filtro troca a lista inteira, e os ids marcados antes
-  // continuariam no estado. Sem isto, "3 selecionadas" podia contar linhas que
-  // não estão mais visíveis — e a ação em lote iria junto nelas.
-  const selectedVisible = useMemo(
-    () => sorted.filter((t) => selected.has(t.id)),
-    [sorted, selected]
-  );
-  const todasMarcadas = sorted.length > 0 && selectedVisible.length === sorted.length;
-
-  function toggleSort(key: SortKey) {
+  const sort = (key: SortKey) => {
     if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    else { setSortKey(key); setSortDir("desc"); }
-  }
-  function toggleOne(id: string) {
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }
-  function toggleAll() {
-    setSelected(todasMarcadas ? new Set() : new Set(sorted.map((t) => t.id)));
-  }
-  function runBulk(fn: ((ids: string[]) => void) | undefined, txns: FinanceTransaction[]) {
-    if (!fn || txns.length === 0) return;
-    fn(txns.map((t) => t.id));
-    setSelected(new Set());
-  }
+    else { setSortKey(key); setSortDir(key === "description" ? "asc" : "desc"); }
+  };
+  const toggle = (id: string) => setChecked((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; });
+  const runBulk = async (fn: (ids: string[]) => Promise<unknown>, rows = selection) => {
+    setWorking(true);
+    await fn(rows.map((t) => t.id));
+    setWorking(false);
+    setChecked(new Set());
+  };
 
-  // Ocorrência projetada não existe como linha no banco — não há o que
-  // excluir. É a mesma razão pela qual o botão Excluir some da linha quando
-  // is_virtual; aqui o lote respeita a mesma regra em vez de mandar ids que
-  // a API recusaria. Pagar, esse sim, vale para ocorrência projetada (é o
-  // que a materializa), então só a exclusão é filtrada.
-  const excluiveis = useMemo(() => selectedVisible.filter((t) => !t.is_virtual), [selectedVisible]);
-
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="h-10 rounded-md bg-slate-100 dark:bg-slate-800 animate-pulse" />
-        ))}
-      </div>
-    );
-  }
-
+  if (isLoading) return <div className="flex flex-col gap-2">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>;
   if (transactions.length === 0) {
-    return (
-      <div className="py-12 text-center text-[var(--text-muted)]">
-        <p className="font-medium">Nenhuma transação no período.</p>
-        <p className="text-sm mt-1">Registre sua primeira receita ou despesa.</p>
-      </div>
-    );
+    return <EmptyState icon={Receipt} title={empty?.title ?? "Nenhuma transação neste mês"} description={empty?.description ?? "Lance uma receita ou despesa para começar."} />;
   }
+
+  const payable = selection.filter((t) => !t.is_paid && hasCheckableStatus(t));
+  const types = new Set(selection.map((t) => t.transaction_type));
+  const bulkType = types.size === 1 && !types.has("transfer") ? [...types][0] : null;
 
   return (
     <div>
-      {bulkEnabled && selectedVisible.length > 0 && (
-        <div className="flex items-center gap-3 px-3 py-2 mb-2 rounded-lg bg-[var(--glow)] border border-[var(--accent)] flex-wrap">
-          <span className="text-[12.5px] font-medium text-[var(--text-primary)]">
-            {selectedVisible.length} selecionada(s)
+      {selection.length > 0 && (
+        <div className="sticky top-[116px] z-20 glass-pop flex flex-wrap items-center gap-2 px-3.5 py-2 mb-2 rounded-[12px] text-[13px]" role="toolbar" aria-label="Ações para os selecionados">
+          <span className="font-medium mr-auto">
+            {selection.length} {selection.length === 1 ? "selecionado" : "selecionados"}
+            <span className="ml-2 tabular-nums text-[var(--text-secondary)]">{mask(formatBRL(selection.reduce((s, t) => s + (t.transaction_type === "income" ? t.amount : t.transaction_type === "expense" ? -t.amount : 0), 0)))}</span>
           </span>
-          <div className="flex items-center gap-1.5 ml-auto">
-            {onBulkPay && (
-              <button
-                onClick={() => runBulk(onBulkPay, selectedVisible)}
-                className="flex items-center gap-1 px-2 py-1 text-[11.5px] font-medium rounded-md"
-                style={{ color: "var(--accent)", background: "var(--surface)" }}
-              >
-                <CircleDollarSign size={12} /> Marcar pagas
-              </button>
-            )}
-            {onBulkCategorize && (
-              <button
-                onClick={() => runBulk(onBulkCategorize, selectedVisible)}
-                className="flex items-center gap-1 px-2 py-1 text-[11.5px] font-medium rounded-md bg-[var(--surface)] text-[var(--text-secondary)]"
-              >
-                <Tag size={12} /> Categorizar
-              </button>
-            )}
-            {onBulkDelete && (
-              <button
-                onClick={() => runBulk(onBulkDelete, excluiveis)}
-                disabled={excluiveis.length === 0}
-                title={
-                  excluiveis.length === 0
-                    ? "Só ocorrências projetadas selecionadas — não existem como lançamento para excluir."
-                    : excluiveis.length < selectedVisible.length
-                      ? `Exclui ${excluiveis.length} de ${selectedVisible.length}: ocorrências projetadas não são excluíveis.`
-                      : undefined
-                }
-                className="flex items-center gap-1 px-2 py-1 text-[11.5px] font-medium rounded-md bg-[var(--surface)] text-[var(--danger)] disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Trash2 size={12} /> Excluir
-                {excluiveis.length > 0 && excluiveis.length < selectedVisible.length && ` (${excluiveis.length})`}
-              </button>
-            )}
-          </div>
+          {payable.length > 0 && <Button size="sm" variant="secondary" disabled={working} onClick={() => runBulk(bulk.pay, payable)}>Marcar como pago</Button>}
+          {bulkType && (
+            <Menu trigger={<Button size="sm" variant="secondary" disabled={working}><Tag size={14} /> Categoria</Button>}>
+              <div className="max-h-72 overflow-y-auto">
+                {categories.filter((c) => c.is_active && c.category_type === bulkType).map((c) => (
+                  <MenuItem key={c.id} onSelect={() => runBulk((ids) => bulk.categorize(ids, c.id))}>{c.name}</MenuItem>
+                ))}
+              </div>
+            </Menu>
+          )}
+          <Button size="sm" variant="secondary" disabled={working} onClick={() => runBulk(bulk.remove)}><Trash2 size={14} /> Excluir</Button>
+          <Button size="sm" variant="ghost" disabled={working} onClick={() => setChecked(new Set())}>Limpar</Button>
         </div>
       )}
 
-      <div className="overflow-x-auto">
-        <table className="density-table w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-[var(--text-muted)] border-b border-[var(--border)]">
-              {bulkEnabled && (
-                <th className="px-2 py-2 w-8">
-                  <input type="checkbox" checked={todasMarcadas} onChange={toggleAll} aria-label="Selecionar todas" />
-                </th>
-              )}
-              <th className="px-2 py-2">
-                <SortHeader label="Lançamento" active={sortKey === "transaction_date"} dir={sortDir} onClick={() => toggleSort("transaction_date")} />
-              </th>
-              <th className="px-2 py-2 font-medium">Vencimento</th>
-              <th className="px-2 py-2">
-                <SortHeader label="Descrição" active={sortKey === "description"} dir={sortDir} onClick={() => toggleSort("description")} />
-              </th>
-              <th className="px-2 py-2 font-medium">Categoria</th>
-              {showAccount && <th className="px-2 py-2 font-medium">Conta</th>}
-              <th className="px-2 py-2 text-right">
-                <SortHeader label="Valor" active={sortKey === "amount"} dir={sortDir} onClick={() => toggleSort("amount")} />
-              </th>
-              <th className="px-2 py-2 font-medium text-right">Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((txn) => {
-              const isExpense = txn.transaction_type === "expense";
-              const isTransfer = txn.transaction_type === "transfer";
-              return (
-                <tr
-                  key={txn.id}
-                  onClick={onRowClick ? () => onRowClick(txn) : undefined}
-                  className={`border-b border-[var(--border)] hover:bg-[var(--surface-2)] ${onRowClick ? "cursor-pointer" : ""} ${selectedId === txn.id ? "bg-[var(--surface-2)]" : ""}`}
-                >
-                  {bulkEnabled && (
-                    <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(txn.id)}
-                        onChange={() => toggleOne(txn.id)}
-                        aria-label={`Selecionar ${txn.description ?? "transação"}`}
-                      />
-                    </td>
-                  )}
-                  <td className="px-2 py-2 whitespace-nowrap text-[var(--text-secondary)] font-mono text-xs">
-                    {new Date(txn.transaction_date).toLocaleDateString("pt-BR")}
-                  </td>
-                  <td className="px-2 py-2 whitespace-nowrap font-mono text-xs">
-                    {/* Só mostra data aqui quando o vencimento é uma pergunta de
-                        verdade (recorrência, ocorrência projetada, ou vencimento
-                        diferente do lançamento) — um lançamento comum, pago no
-                        mesmo dia, não tem vencimento próprio pra mostrar. */}
-                    {hasCheckableStatus(txn) ? (
-                      <span
-                        className="inline-flex items-center gap-1"
-                        // Vermelho só para o que já venceu sem pagar; futuro em
-                        // aberto é só "a pagar" — antes toda linha projetada
-                        // de 2027 aparecia em vermelho como se estivesse atrasada.
-                        style={{
-                          color: txn.is_paid
-                            ? "var(--accent)"
-                            : txn.due_date.slice(0, 10) < new Date().toISOString().slice(0, 10)
-                              ? "var(--danger)"
-                              : "var(--warning)",
-                        }}
-                        title={
-                          txn.is_paid
-                            ? (txn.paid_at ? `Pago em ${new Date(txn.paid_at).toLocaleDateString("pt-BR")}` : "Pago")
-                            : `Vence em ${new Date(txn.due_date).toLocaleDateString("pt-BR")}`
-                        }
-                      >
-                        {txn.is_paid && <CheckCircle2 size={11} />}
-                        {new Date(txn.due_date).toLocaleDateString("pt-BR")}
+      <table className="density-table w-full text-[14px]">
+        <thead>
+          <tr className="text-left text-[12.5px] text-[var(--text-secondary)] border-b border-[var(--border)]">
+            <th className="hidden md:table-cell w-9 pl-1">
+              <input
+                type="checkbox"
+                className="w-4 h-4 align-middle"
+                checked={selection.length === sorted.length}
+                ref={(el) => { if (el) el.indeterminate = selection.length > 0 && selection.length < sorted.length; }}
+                onChange={() => setChecked(selection.length === sorted.length ? new Set() : new Set(sorted.map((t) => t.id)))}
+                aria-label="Selecionar todas"
+              />
+            </th>
+            <th className="w-[76px] pr-2"><SortHeader label="Data" active={sortKey === "due_date"} dir={sortDir} onClick={() => sort("due_date")} /></th>
+            <th className="pr-3"><SortHeader label="Descrição" active={sortKey === "description"} dir={sortDir} onClick={() => sort("description")} /></th>
+            {showWallet && <th className="hidden lg:table-cell pr-3 font-medium">Conta ou cartão</th>}
+            <th className="hidden sm:table-cell pr-3 font-medium">Situação</th>
+            <th className="text-right"><SortHeader label="Valor" active={sortKey === "amount"} dir={sortDir} onClick={() => sort("amount")} className="ml-auto" /></th>
+            <th className="hidden md:table-cell w-[176px]"><span className="sr-only">Ações</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((t) => {
+            const name = displayName(t);
+            const income = t.transaction_type === "income";
+            const transfer = t.transaction_type === "transfer";
+            const checkable = hasCheckableStatus(t);
+            const open = () => (onRowClick ? onRowClick(t) : edit(t));
+            return (
+              <tr
+                key={t.id}
+                onClick={open}
+                className={`group border-b border-[var(--border)] last:border-0 cursor-pointer transition-colors ${selectedId === t.id || checked.has(t.id) ? "bg-[var(--surface-3)]" : "hover:bg-[var(--surface-2)]"}`}
+              >
+                <td className="hidden md:table-cell pl-1" onClick={(e) => e.stopPropagation()}>
+                  <input type="checkbox" className="w-4 h-4 align-middle" checked={checked.has(t.id)} onChange={() => toggle(t.id)} aria-label={`Selecionar ${name}`} />
+                </td>
+                <td className="py-2.5 pr-2 whitespace-nowrap tabular-nums text-[12.5px] text-[var(--text-secondary)]">
+                  {formatDay(t.credit_card_id ? t.transaction_date : t.due_date)}
+                </td>
+                <td className="py-2.5 pr-3 max-w-0 w-full sm:w-auto sm:max-w-[420px]">
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="truncate">{name}</span>
+                    {t.is_recurring_occurrence && <Repeat size={13} className="flex-shrink-0 text-[var(--text-muted)]" aria-label="Recorrente" />}
+                    {transfer && <ArrowLeftRight size={13} className="flex-shrink-0 text-[var(--text-muted)]" aria-label="Transferência" />}
+                    {(t.installment_total ?? 0) > 1 && <span className="flex-shrink-0 text-[12px] tabular-nums text-[var(--text-muted)]">{t.installment_no}/{t.installment_total}</span>}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[12.5px] text-[var(--text-muted)] min-w-0">
+                    {!transfer && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: t.category_color ?? "var(--border-strong)" }} aria-hidden />}
+                    <span className="truncate">{transfer ? "Entre contas" : t.category_name ?? "Sem categoria"}</span>
+                    <span className="sm:hidden whitespace-nowrap before:content-[''] before:inline-block before:w-1 before:h-1 before:rounded-full before:bg-current before:opacity-60 before:mr-1.5 before:align-middle"><Status txn={t} today={today} /></span>
+                  </span>
+                </td>
+                {showWallet && (
+                  <td className="hidden lg:table-cell pr-3 max-w-[200px]">
+                    <span className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
+                      {t.credit_card_name && !transfer ? <CardIcon size={14} className="flex-shrink-0" aria-hidden /> : t.bank_account_name && <Landmark size={14} className="flex-shrink-0" aria-hidden />}
+                      <span className="truncate">
+                        {transfer && (t.to_bank_account_name || t.credit_card_name)
+                          ? `${t.bank_account_name ?? "Fora do app"} → ${t.to_bank_account_name ?? t.credit_card_name}`
+                          : t.credit_card_name ?? t.bank_account_name ?? ""}
                       </span>
-                    ) : (
-                      <span className="text-[var(--text-muted)]">—</span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-[var(--text-primary)]">
-                    <span className="flex items-center gap-1.5 flex-wrap">
-                      {txn.description || "—"}
-                      {txn.is_recurring && (
-                        <span title={txn.is_virtual ? "Ocorrência projetada" : "Recorrente"}>
-                          <Repeat size={12} className="text-[var(--text-muted)]" />
-                        </span>
-                      )}
-                      {/* Projetada e ainda não confirmada: a linha fica normal
-                          (o "Pagar" ao lado está ativo) — o selo é o único sinal
-                          de que ainda não conta como executada. */}
-                      {txn.is_virtual && !txn.is_paid && (
-                        <span
-                          title="Previsto pela recorrência — clique em Pagar para confirmar (ou edite se o valor for diferente)"
-                          className="text-[10px] px-1.5 py-px rounded bg-[var(--surface-2)] text-[var(--text-muted)]"
-                        >
-                          Previsto
-                        </span>
-                      )}
-                      {isTransfer && (
-                        <span title="Transferência entre contas">
-                          <ArrowLeftRight size={12} className="text-[var(--text-muted)]" />
-                        </span>
-                      )}
-                      {txn.installment_total && txn.installment_total > 1 && (
-                        <span className="text-[10px] font-mono text-[var(--text-muted)] border border-[var(--border)] rounded px-1">
-                          {txn.installment_no}/{txn.installment_total}
-                        </span>
-                      )}
-                      {txn.source === "manual" ? (
-                        <span className="text-[10px] text-[var(--text-muted)] border border-[var(--border)] rounded px-1" title="Lançado manualmente">
-                          Manual
-                        </span>
-                      ) : (
-                        SOURCE_LABELS[txn.source] && (
-                          <span className="text-[10px] text-[var(--text-muted)] border border-[var(--border)] rounded px-1">
-                            {SOURCE_LABELS[txn.source]}
-                          </span>
-                        )
-                      )}
                     </span>
                   </td>
-                  <td className="px-2 py-2">
-                    {txn.category_name ? (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs border border-[var(--border)] text-[var(--text-secondary)]">
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: txn.category_color ?? "#94A3B8" }} />
-                        {txn.category_name}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-[var(--text-muted)]">—</span>
-                    )}
-                  </td>
-                  {showAccount && (
-                  <td className="px-2 py-2 text-xs text-[var(--text-secondary)] whitespace-nowrap">
-                    {isTransfer && txn.to_bank_account_name
-                      ? `${txn.bank_account_name ?? "—"} → ${txn.to_bank_account_name}`
-                      : txn.bank_account_name || "—"}
-                  </td>
+                )}
+                <td className="hidden sm:table-cell pr-3 whitespace-nowrap text-[13px]"><Status txn={t} today={today} /></td>
+                <td className={`text-right whitespace-nowrap tabular-nums font-medium ${income ? "text-[var(--accent)]" : transfer ? "text-[var(--text-secondary)]" : ""}`}>
+                  {mask(`${income ? "+" : transfer ? "" : "−"}${formatBRL(t.amount)}`)}
+                </td>
+                <td className="hidden md:table-cell text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  {checkable && !t.is_paid && (
+                    <Button size="sm" variant="secondary" className="mr-1" disabled={pay.isPending} onClick={() => pay.mutate(t.id)} aria-label={`${income ? "Marcar como recebido" : "Marcar como pago"}: ${name}`}>
+                      {income ? "Receber" : "Pagar"}
+                    </Button>
                   )}
-                  <td
-                    className={`px-2 py-2 text-right font-mono whitespace-nowrap ${
-                      isTransfer ? "text-[var(--text-secondary)]" : isExpense ? "text-[var(--danger)]" : "text-[var(--accent)]"
-                    }`}
-                  >
-                    {isTransfer ? "" : isExpense ? "−" : "+"}
-                    {formatBRLExact(Number(txn.amount))}
-                  </td>
-                  <td className="px-2 py-2 text-right whitespace-nowrap">
-                    {!txn.is_paid && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onPay(txn); }}
-                        className="inline-flex items-center gap-1 px-1.5 py-1 mr-1 text-[11px] font-medium rounded-md"
-                        style={{ color: "var(--accent)", background: "var(--glow)" }}
-                        aria-label={`Marcar ${txn.description ?? "transação"} como paga`}
-                        title={
-                          txn.is_virtual
-                            ? "Confirma esta ocorrência: passa a contar como executada (se o valor for outro, edite antes)"
-                            : "Marcar como pago: passa a contar como executado"
-                        }
-                      >
-                        <CircleDollarSign size={13} /> Pagar
-                      </button>
-                    )}
-                    {txn.is_paid && hasCheckableStatus(txn) && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onUnpay(txn); }}
-                        className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                        aria-label={`Desfazer confirmação de ${txn.description ?? "transação"}`}
-                        title={
-                          txn.is_virtual
-                            ? "Mês já encerrado: contado como pago por estimativa. Clique para marcar como não pago"
-                            : "Desfazer confirmação (volta a ficar pendente)"
-                        }
-                      >
-                        <RotateCcw size={13} />
-                      </button>
-                    )}
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onEdit(txn); }}
-                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                      aria-label={`Editar ${txn.description ?? "transação"}`}
-                      title={txn.is_virtual ? "Editar só esta ocorrência (não muda a série)" : undefined}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    {/* Ocorrência projetada não existe como linha no banco —
-                        não há o que excluir. */}
-                    {!txn.is_virtual && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onDelete(txn); }}
-                        className="p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
-                        aria-label={`Excluir ${txn.description ?? "transação"}`}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                  {checkable && t.is_paid && (
+                    <button className={`${ICON} hover:text-[var(--text-primary)]`} onClick={() => unpay.mutate(t.id)} aria-label={`Voltar para pendente: ${name}`} title="Voltar para pendente"><RotateCcw size={15} /></button>
+                  )}
+                  {t.source !== "invoice_payment" && t.source !== "balance_adjustment" && (
+                    <button className={`${ICON} hover:text-[var(--text-primary)]`} onClick={() => edit(t)} aria-label={`Editar ${name}`} title="Editar"><Pencil size={15} /></button>
+                  )}
+                  <button className={`${ICON} hover:text-[var(--danger)]`} onClick={() => remove(t)} aria-label={`Excluir ${name}`} title="Excluir"><Trash2 size={15} /></button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {dialogs}
     </div>
   );
 }

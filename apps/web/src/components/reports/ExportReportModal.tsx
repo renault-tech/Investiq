@@ -18,6 +18,7 @@ import {
   type ReportFormat,
   type ReportOptions,
 } from "@/lib/report-export";
+import { Select } from "@/components/ui/Select";
 
 interface ExportReportModalProps {
   onClose: () => void;
@@ -46,7 +47,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   return (
     <div>
       <div className="text-[11.5px] font-medium text-[var(--text-secondary)]">{title}</div>
-      {hint && <p className="text-[10.5px] text-[var(--text-muted)] mt-0.5 mb-1.5">{hint}</p>}
+      {hint && <p className="text-[11px] text-[var(--text-muted)] mt-0.5 mb-1.5">{hint}</p>}
       <div className={hint ? "" : "mt-2"}>{children}</div>
     </div>
   );
@@ -73,7 +74,7 @@ function Toggle({
       />
       <span>
         <span className="block text-[12.5px] text-[var(--text-primary)]">{label}</span>
-        {hint && <span className="block text-[10.5px] text-[var(--text-muted)]">{hint}</span>}
+        {hint && <span className="block text-[11px] text-[var(--text-muted)]">{hint}</span>}
       </span>
     </label>
   );
@@ -217,18 +218,12 @@ export function ExportReportModal({
     >
       <div className="flex flex-col gap-4">
         <Section title="Período">
-          <select
+          <Select
+            ariaLabel="Mês do relatório"
             value={options.month}
-            onChange={(e) => set("month", e.target.value)}
-            aria-label="Mês do relatório"
-            className="w-full px-3 py-2 text-[12.5px] border border-[var(--border)] rounded-[11px] bg-[var(--surface-2)] text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-          >
-            {months.map((m) => (
-              <option key={m} value={m}>
-                {monthLabel(m)}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => set("month", v)}
+            options={months.map((m) => ({ value: m, label: monthLabel(m) }))}
+          />
         </Section>
 
         <Section title="Formato">
@@ -329,7 +324,7 @@ export function ExportReportModal({
                   {line}
                 </li>
               ))}
-              <li className="text-[10.5px] text-[var(--text-muted)] mt-1.5 font-mono">
+              <li className="text-[11px] text-[var(--text-muted)] mt-1.5 tabular-nums">
                 {reportFileName(options)}
               </li>
             </ul>

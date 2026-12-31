@@ -223,7 +223,7 @@ export async function getPortfolioBenchmark(
     isConsolidated ? "/portfolios/consolidated/benchmark" : `/portfolios/${portfolioId}/benchmark`,
     { params: { period } }
   );
-  return coerceNumbersInList(res.data, ["portfolio_pct", "cdi_pct", "ibov_pct"] as const);
+  return coerceNumbersInList(res.data, ["portfolio_pct", "cdi_pct", "ibov_pct", "nasdaq_pct", "sp500_pct"] as const);
 }
 
 const LOOK_THROUGH_NUMERIC = ["total_market_value_brl", "country_coverage"] as const;

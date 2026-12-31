@@ -1,6 +1,5 @@
-/** "IQ Insight": frases curtas derivadas do que o app já calcula — nada de
- * texto fixo nem de IA. Cada insight carrega o número que o sustenta e a
- * tela onde dá para agir. Fora do componente para ser testado direto. */
+/** Frases curtas tiradas do que o app já calcula. Cada uma traz o número que a
+ *  sustenta e a tela onde dá para agir. */
 import type { Analytics } from "@/lib/analytics-api";
 import type { ActionCenter } from "@/lib/actions-api";
 
@@ -69,7 +68,7 @@ export function buildInsights(analytics: Analytics | undefined, actions: ActionC
       key: `down-${down.category_name}`,
       tone: "positive",
       parts: [
-        { text: `${down.category_name} está ${pct(down.pct_change as number)} abaixo do seu normal — ` },
+        { text: `${down.category_name} está ${pct(down.pct_change as number)} abaixo do seu normal: ` },
         { text: brl(down.baseline_median - down.current_amount), money: true },
         { text: " a menos que de costume." },
       ],
@@ -87,7 +86,7 @@ export function buildInsights(analytics: Analytics | undefined, actions: ActionC
         {
           text: rate < 0
             ? `Em ${monthName(lastSavings.month)} você gastou ${pct(rate)} a mais do que recebeu.`
-            : `Em ${monthName(lastSavings.month)} sobrou ${pct(rate)} da sua renda${rate >= 0.2 ? " — acima dos 20% de referência." : "; a referência usual é 20%."}`,
+            : `Em ${monthName(lastSavings.month)} sobrou ${pct(rate)} da sua renda${rate >= 0.2 ? ", acima dos 20% de referência." : "; a referência usual é 20%."}`,
         },
       ],
       href: "/finances/analise",
@@ -101,7 +100,7 @@ export function buildInsights(analytics: Analytics | undefined, actions: ActionC
       tone: runway < 3 ? "warning" : runway >= 6 ? "positive" : "neutral",
       parts: [
         {
-          text: `Seu saldo em conta cobre ${runway.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${runway === 1 ? "mês" : "meses"} de gastos${runway < 3 ? " — abaixo da reserva mínima de 3 meses." : runway >= 6 ? " — reserva de emergência completa." : "; a meta de reserva é 6 meses."}`,
+          text: `Seu saldo em conta cobre ${runway.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${runway === 1 ? "mês" : "meses"} de gastos${runway < 3 ? ". O mínimo recomendado são 3." : runway >= 6 ? ", o tamanho de uma reserva de emergência." : ". Uma reserva completa cobre 6."}`,
         },
       ],
       href: "/goals",

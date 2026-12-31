@@ -57,7 +57,7 @@ function BenchmarkTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 shadow-[var(--shadow)] text-xs space-y-0.5">
+    <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2 shadow-[var(--shadow)] text-xs space-y-0.5">
       <p className="font-semibold text-[var(--text-primary)]">{label ? formatDateShort(label) : ""}</p>
       {SERIES.filter((s) => visible.has(s.key)).map((s) => {
         const point = payload.find((p) => p.dataKey === s.key);

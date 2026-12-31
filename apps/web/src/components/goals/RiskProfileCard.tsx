@@ -41,7 +41,7 @@ export function RiskProfileCard({ allocation, bare = false }: RiskProfileCardPro
   const real = realRiskPct(allocation);
 
   return (
-    <section className={bare ? "" : "border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}>
+    <section className={bare ? "" : "border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}>
       <div className="flex items-center gap-2 mb-1">
         <ShieldCheck size={16} className="text-[var(--accent)]" />
         <div className="text-sm font-semibold text-[var(--text-primary)]">Seu perfil</div>
@@ -68,7 +68,7 @@ export function RiskProfileCard({ allocation, bare = false }: RiskProfileCardPro
             <div className="text-[12.5px] font-semibold" style={{ color: selected?.value === p.value ? "var(--accent)" : "var(--text-primary)" }}>
               {p.label}
             </div>
-            <div className="text-[10.5px] text-[var(--text-muted)] mt-0.5">{p.blurb}</div>
+            <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{p.blurb}</div>
           </button>
         ))}
       </div>
@@ -93,7 +93,7 @@ export function RiskProfileCard({ allocation, bare = false }: RiskProfileCardPro
               <div className="h-full rounded-full" style={{ width: `${real ?? 0}%`, background: "var(--accent)" }} />
             </div>
           </div>
-          <p className="text-[10.5px] text-[var(--text-muted)] pt-1">
+          <p className="text-[11px] text-[var(--text-muted)] pt-1">
             Percentuais-alvo são uma referência educativa por perfil — não substituem orientação de um profissional certificado.
           </p>
         </div>

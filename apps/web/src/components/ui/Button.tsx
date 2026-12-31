@@ -15,15 +15,15 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90 disabled:opacity-50",
   secondary:
-    "border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50",
+    "border border-[var(--border)] bg-[var(--control)] text-[var(--text-primary)] hover:bg-[var(--surface-3)] disabled:opacity-50",
   ghost:
     "text-[var(--text-secondary)] hover:bg-[var(--surface-2)] disabled:opacity-50",
-  danger: "bg-[var(--danger)] text-white hover:opacity-90 disabled:opacity-50",
+  danger: "bg-[var(--danger)] text-[var(--on-danger)] hover:opacity-90 disabled:opacity-50",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 text-xs",
-  md: "px-4 py-2 text-sm",
+  sm: "h-8 px-3 text-[12.5px]",
+  md: "h-10 px-4 text-[13.5px]",
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -34,7 +34,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-[11px] font-medium transition-colors disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >
       {loading && <Loader2 size={size === "sm" ? 13 : 15} className="animate-spin" />}

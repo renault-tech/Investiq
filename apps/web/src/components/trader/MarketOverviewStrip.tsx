@@ -15,10 +15,10 @@ function InstrumentCard({
       onClick={onClick}
       aria-pressed={active}
       title={`Abrir gráfico de ${label}`}
-      className="flex-1 min-w-[150px] text-left border bg-[var(--surface)] rounded-[var(--radius-card-sm)] px-4 py-3 animate-rise-up transition-colors hover:bg-[var(--surface-2)] cursor-pointer"
+      className="flex-1 min-w-[150px] text-left border bg-[var(--card)] rounded-[var(--radius-card-sm)] px-4 py-3 animate-rise-up transition-colors hover:bg-[var(--surface-2)] cursor-pointer"
       style={{ animationDelay: `${delay}s`, borderColor: active ? "var(--accent)" : "var(--border)" }}
     >
-      <div className="text-[11px] text-[var(--text-secondary)] tracking-[.06em] uppercase">{label}</div>
+      <div className="text-[11px] text-[var(--text-secondary)]">{label}</div>
       {quote ? (
         <>
           <div className="text-[16px] font-semibold mt-1 tabular-nums text-[var(--text-primary)]">

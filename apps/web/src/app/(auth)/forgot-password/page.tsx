@@ -37,7 +37,7 @@ export default function ForgotPasswordPage() {
             Invest<span className="text-[var(--accent)]">IQ</span>
           </h1>
         </div>
-        <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-8 shadow-sm dark:shadow-none">
+        <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-8 shadow-sm dark:shadow-none">
           <h2 className="text-base font-medium text-[var(--text-primary)] mb-2">Recuperar senha</h2>
           {sent ? (
             <div className="text-center py-4">

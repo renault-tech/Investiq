@@ -31,3 +31,13 @@ export function suggestAssetType(rawTicker: string): SuggestedAssetType | null {
   if (/^[A-Z]{1,5}(\.[A-Z])?$/.test(ticker)) return "stock_us";
   return null;
 }
+
+/** Classes que têm cotação. O imposto muda conforme a classe. */
+export const ASSET_CLASSES = [
+  { value: "stock_br", label: "Ação brasileira" },
+  { value: "fii", label: "Fundo imobiliário" },
+  { value: "etf", label: "ETF" },
+  { value: "stock_us", label: "Ação estrangeira" },
+  { value: "crypto", label: "Criptomoeda" },
+  { value: "commodity", label: "Commodity" },
+];

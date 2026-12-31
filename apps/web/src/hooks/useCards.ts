@@ -1,5 +1,7 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { apiErrorMessage } from "@/lib/api-error";
+import { useInvalidateFinance } from "./useFinance";
 import {
   listCards,
   createCard,
@@ -12,9 +14,14 @@ import {
   confirmInvoice,
   deleteInvoice,
   getInvoiceAnalytics,
+  getCardsOverview,
+  getBill,
+  payBill,
+  undoBillPayment,
+  previewPurchase,
   CardInput,
-  CardInvoice,
-  InvoiceItem,
+  InvoiceItemInput,
+  PayBillInput,
 } from "@/lib/cards-api";
 
 /** A Central de Ações lista faturas em revisão e os lançamentos sem
@@ -39,31 +46,59 @@ export function useInvoices(cardId: string | null) {
   });
 }
 
-/** Última fatura de cada cartão, para o card visual do grid mostrar "fatura
- * atual" e a barra de limite sem esperar o usuário selecionar o cartão.
- *
- * Não há endpoint em lote no backend (só GET /cards/{id}/invoices, um
- * cartão por vez) — criar um exigiria migração/rota nova para um dado que
- * já dá pra montar no cliente. useQueries dispara uma consulta por cartão
- * (a contagem de cartões de uma pessoa é pequena, na casa de poucas
- * unidades) com a MESMA queryFn/queryKey de useInvoices — mesmo cache: ao
- * clicar num cartão, useInvoices(selectedCardId) já está fresco. */
-export function useLatestInvoices(cardIds: string[]): Map<string, CardInvoice | undefined> {
-  const results = useQueries({
-    queries: cardIds.map((id) => ({
-      queryKey: ["cards", id, "invoices"],
-      queryFn: () => listInvoices(id),
-      staleTime: 30_000,
-    })),
-  });
+/** Situação de todos os cartões: limite, fatura aberta, a pagar e parcelas
+ *  futuras. Uma chamada só, montada no servidor a partir das compras. */
+export function useCardsOverview() {
+  return useQuery({ queryKey: ["cards", "overview"], queryFn: getCardsOverview, staleTime: 30_000 });
+}
 
-  const byCard = new Map<string, CardInvoice | undefined>();
-  cardIds.forEach((id, i) => {
-    const invoices = results[i]?.data ?? [];
-    const latest = invoices.slice().sort((a, b) => b.reference_month.localeCompare(a.reference_month))[0];
-    byCard.set(id, latest);
+export function useBill(cardId: string | null, month: string | null) {
+  return useQuery({
+    queryKey: ["cards", cardId, "bill", month],
+    queryFn: () => getBill(cardId as string, month as string),
+    enabled: cardId !== null && month !== null,
+    staleTime: 30_000,
+    placeholderData: (previous) => (previous?.card_id === cardId ? previous : undefined),
   });
-  return byCard;
+}
+
+export function usePurchasePreview(cardId: string | null, date: string) {
+  return useQuery({
+    queryKey: ["cards", cardId, "preview", date],
+    queryFn: () => previewPurchase(cardId as string, date),
+    enabled: !!cardId && !!date,
+    staleTime: 60 * 60_000,
+  });
+}
+
+export function useUndoBillPayment() {
+  const invalidate = useInvalidateFinance();
+  return useMutation({
+    mutationFn: undoBillPayment,
+    onSuccess: () => {
+      toast.success("Pagamento desfeito.");
+      invalidate();
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Não foi possível desfazer o pagamento.")),
+  });
+}
+
+export function usePayBill() {
+  const invalidate = useInvalidateFinance();
+  const undo = useUndoBillPayment();
+  return useMutation({
+    mutationFn: ({ cardId, month, input }: { cardId: string; month: string; input: PayBillInput }) =>
+      payBill(cardId, month, input),
+    onSuccess: (bill) => {
+      invalidate();
+      const payment = [...bill.payments].sort((a, b) => (b.paid_at ?? "").localeCompare(a.paid_at ?? ""))[0];
+      toast.success(bill.remaining > 0 ? "Pagamento parcial registrado" : "Fatura paga", {
+        duration: 8000,
+        action: payment && { label: "Desfazer", onClick: () => undo.mutate(payment.id) },
+      });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Não foi possível registrar o pagamento.")),
+  });
 }
 
 export function useInvoiceDetail(invoiceId: string | null) {
@@ -83,7 +118,7 @@ export function useCreateCard() {
       toast.success("Cartão cadastrado.");
       queryClient.invalidateQueries({ queryKey: ["cards"] });
     },
-    onError: () => toast.error("Falha ao cadastrar cartão."),
+    onError: () => toast.error("Não foi possível cadastrar o cartão."),
   });
 }
 
@@ -95,7 +130,7 @@ export function useUpdateCard() {
       toast.success("Cartão atualizado.");
       queryClient.invalidateQueries({ queryKey: ["cards"] });
     },
-    onError: () => toast.error("Falha ao atualizar cartão."),
+    onError: () => toast.error("Não foi possível atualizar o cartão."),
   });
 }
 
@@ -109,27 +144,8 @@ export function useDeleteCard() {
       queryClient.invalidateQueries({ queryKey: ["cards"] });
       invalidateActions();
     },
-    onError: () => toast.error("Falha ao remover cartão."),
+    onError: () => toast.error("Não foi possível remover o cartão."),
   });
-}
-
-/** `detail` de um erro da API pode ser uma string (exceções nossas), um
- * {message} (mesmo formato) ou — num 422 de validação automática do FastAPI —
- * uma lista de objetos {loc, msg, type}. Passar esse objeto/array direto pro
- * toast.error faz o React tentar renderizá-lo como filho e quebra a página
- * inteira ("Objects are not valid as a React child"); sempre normaliza pra
- * string antes de exibir. */
-function uploadErrorMessage(err: unknown, fallback: string): string {
-  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-  if (typeof detail === "string") return detail;
-  if (detail && typeof detail === "object" && "message" in detail && typeof (detail as { message?: unknown }).message === "string") {
-    return (detail as { message: string }).message;
-  }
-  if (Array.isArray(detail) && detail.length > 0) {
-    const first = detail[0];
-    if (first && typeof first === "object" && "msg" in first) return String((first as { msg: unknown }).msg);
-  }
-  return fallback;
 }
 
 export function useUploadInvoice(cardId: string | null) {
@@ -139,16 +155,16 @@ export function useUploadInvoice(cardId: string | null) {
     mutationFn: ({ referenceMonth, file }: { referenceMonth: string; file: File }) =>
       uploadInvoice(cardId as string, referenceMonth, file),
     onSuccess: (invoice) => {
-      queryClient.invalidateQueries({ queryKey: ["cards", cardId, "invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
       invalidateActions();
       if (invoice.status === "failed") {
-        toast.error(invoice.error_message ?? "Falha ao processar a fatura.");
+        toast.error(invoice.error_message ?? "Não foi possível ler a fatura.");
       } else {
-        toast.success("Fatura processada — revise os lançamentos.");
+        toast.success("Fatura lida. Confira as compras antes de confirmar.");
       }
     },
     onError: (err: unknown) => {
-      toast.error(uploadErrorMessage(err, "Falha no upload da fatura."));
+      toast.error(apiErrorMessage(err, "Não foi possível enviar a fatura."));
     },
   });
 }
@@ -157,43 +173,42 @@ export function useUpdateInvoiceItem(invoiceId: string | null) {
   const queryClient = useQueryClient();
   const invalidateActions = useInvalidateActions();
   return useMutation({
-    mutationFn: ({ itemId, input }: { itemId: string; input: Partial<InvoiceItem> }) =>
+    mutationFn: ({ itemId, input }: { itemId: string; input: InvoiceItemInput }) =>
       updateInvoiceItem(invoiceId as string, itemId, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["cards", "invoice", invoiceId] });
       invalidateActions();
     },
-    onError: () => toast.error("Falha ao atualizar item."),
+    onError: () => toast.error("Não foi possível atualizar a compra."),
   });
 }
 
-export function useConfirmInvoice(cardId: string | null) {
+export function useConfirmInvoice() {
   const queryClient = useQueryClient();
   const invalidateActions = useInvalidateActions();
   return useMutation({
     mutationFn: (invoiceId: string) => confirmInvoice(invoiceId),
-    onSuccess: (_, invoiceId) => {
-      toast.success("Fatura confirmada — transações lançadas em Finanças.");
-      queryClient.invalidateQueries({ queryKey: ["cards", cardId, "invoices"] });
-      queryClient.invalidateQueries({ queryKey: ["cards", "invoice", invoiceId] });
+    onSuccess: () => {
+      toast.success("Fatura importada. As compras já estão lançadas.");
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
       queryClient.invalidateQueries({ queryKey: ["finance"] });
       invalidateActions();
     },
-    onError: () => toast.error("Falha ao confirmar fatura."),
+    onError: () => toast.error("Não foi possível confirmar a fatura."),
   });
 }
 
-export function useDeleteInvoice(cardId: string | null) {
+export function useDeleteInvoice() {
   const queryClient = useQueryClient();
   const invalidateActions = useInvalidateActions();
   return useMutation({
     mutationFn: (invoiceId: string) => deleteInvoice(invoiceId),
     onSuccess: () => {
-      toast.success("Fatura excluída.");
-      queryClient.invalidateQueries({ queryKey: ["cards", cardId, "invoices"] });
+      toast.success("Importação descartada.");
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
       invalidateActions();
     },
-    onError: () => toast.error("Falha ao excluir fatura."),
+    onError: () => toast.error("Não foi possível descartar a importação."),
   });
 }
 

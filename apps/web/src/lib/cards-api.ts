@@ -1,4 +1,5 @@
 import { apiClient } from "./api-client";
+import type { FinanceTransaction } from "./finance-api";
 import { coerceNumbers, coerceNumbersInList } from "./coerce";
 
 export interface CreditCard {
@@ -11,6 +12,9 @@ export interface CreditCard {
   due_day: number | null;
   /** Titular do cartão — mesmo rótulo livre de contas e carteiras (null = "Eu"). */
   holder: string | null;
+  /** Conta que paga a fatura por padrão. */
+  payment_account_id: string | null;
+  color: string | null;
   is_active: boolean;
 }
 
@@ -48,16 +52,108 @@ export interface InvoiceDetail extends CardInvoice {
 export interface CardInput {
   name: string;
   brand?: CreditCard["brand"];
-  last4?: string;
-  credit_limit?: number;
+  last4?: string | null;
+  credit_limit?: number | null;
   closing_day?: number;
   due_day?: number;
   /** null limpa o titular (volta para "Eu"); omitido não mexe. */
   holder?: string | null;
+  payment_account_id?: string | null;
+  color?: string | null;
 }
 
 export async function listCards(): Promise<CreditCard[]> {
   const res = await apiClient.get<CreditCard[]>("/cards");
+  return coerceNumbersInList(res.data, ["credit_limit"] as const);
+}
+
+// ---------------------------------------------------------------------------
+// Faturas montadas a partir das compras. Uma fatura é identificada pelo mês em
+// que VENCE ("2027-01"), que é como as pessoas a chamam.
+// ---------------------------------------------------------------------------
+
+export type BillStatus = "future" | "open" | "closed" | "partial" | "overdue" | "paid" | "empty";
+
+export interface Bill {
+  month: string;
+  total: number;
+  paid: number;
+  remaining: number;
+  closing_date: string;
+  due_date: string;
+  count: number;
+  status: BillStatus;
+}
+
+export interface CardOverview {
+  card_id: string;
+  limit_used: number;
+  limit_available: number | null;
+  best_purchase_day: number;
+  open_month: string;
+  open_invoice: Bill;
+  due_invoice: Bill | null;
+  invoices: Bill[];
+  upcoming: Bill[];
+}
+
+export interface BillDetail extends Bill {
+  card_id: string;
+  entries: FinanceTransaction[];
+  payments: FinanceTransaction[];
+  by_category: { category_id: string | null; category: string; color: string | null; amount: number }[];
+  drafts: CardInvoice[];
+}
+
+const BILL_NUMERIC = ["total", "paid", "remaining"] as const;
+
+export async function getCardsOverview(): Promise<CardOverview[]> {
+  const res = await apiClient.get<CardOverview[]>("/cards/overview");
+  return coerceNumbersInList(res.data, ["limit_used", "limit_available"] as const).map((o) => ({
+    ...o,
+    open_invoice: coerceNumbers(o.open_invoice, BILL_NUMERIC),
+    due_invoice: o.due_invoice && coerceNumbers(o.due_invoice, BILL_NUMERIC),
+    invoices: coerceNumbersInList(o.invoices, BILL_NUMERIC),
+    upcoming: coerceNumbersInList(o.upcoming, BILL_NUMERIC),
+  }));
+}
+
+function toBillDetail(data: BillDetail): BillDetail {
+  return {
+    ...coerceNumbers(data, BILL_NUMERIC),
+    entries: coerceNumbersInList(data.entries, ["amount"] as const),
+    payments: coerceNumbersInList(data.payments, ["amount"] as const),
+    by_category: coerceNumbersInList(data.by_category, ["amount"] as const),
+  };
+}
+
+export async function getBill(cardId: string, month: string): Promise<BillDetail> {
+  const res = await apiClient.get<BillDetail>(`/cards/${cardId}/bills/${month}`);
+  return toBillDetail(res.data);
+}
+
+export interface PayBillInput {
+  /** null = paga por fora do app: não mexe em nenhuma conta. */
+  account_id: string | null;
+  amount?: number;
+  paid_on?: string;
+}
+
+export async function payBill(cardId: string, month: string, input: PayBillInput): Promise<BillDetail> {
+  const res = await apiClient.post<BillDetail>(`/cards/${cardId}/bills/${month}/pay`, input);
+  return toBillDetail(res.data);
+}
+
+export async function undoBillPayment(paymentId: string): Promise<BillDetail> {
+  const res = await apiClient.delete<BillDetail>(`/cards/payments/${paymentId}`);
+  return toBillDetail(res.data);
+}
+
+export async function previewPurchase(
+  cardId: string,
+  purchaseDate: string
+): Promise<{ month: string; closing_date: string; due_date: string }> {
+  const res = await apiClient.get(`/cards/${cardId}/preview`, { params: { purchase_date: purchaseDate } });
   return res.data;
 }
 
@@ -82,7 +178,7 @@ export async function listInvoices(cardId: string): Promise<CardInvoice[]> {
 
 export async function getInvoice(invoiceId: string): Promise<InvoiceDetail> {
   const res = await apiClient.get<InvoiceDetail>(`/cards/invoices/${invoiceId}`);
-  return res.data;
+  return { ...coerceNumbers(res.data, ["total_amount"] as const), items: coerceNumbersInList(res.data.items, ["amount"] as const) };
 }
 
 export async function uploadInvoice(
@@ -104,10 +200,15 @@ export async function uploadInvoice(
   return res.data;
 }
 
+/** `matched: false` desfaz a conciliação sugerida com um lançamento existente. */
+export type InvoiceItemInput = Partial<Pick<InvoiceItem, "description" | "amount" | "category_id" | "is_ignored">> & {
+  matched?: false;
+};
+
 export async function updateInvoiceItem(
   invoiceId: string,
   itemId: string,
-  input: Partial<Pick<InvoiceItem, "description" | "amount" | "category_id" | "is_ignored">>
+  input: InvoiceItemInput
 ): Promise<InvoiceItem> {
   const res = await apiClient.patch<InvoiceItem>(
     `/cards/invoices/${invoiceId}/items/${itemId}`,

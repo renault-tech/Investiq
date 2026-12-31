@@ -1,19 +1,26 @@
 import { create } from "zustand";
 
 interface FinanceScopeStore {
-  /** Conta selecionada como "carteira ativa" — todas as telas de Finanças
-   * (resumo, gráficos, projeção, análises, transações, exportação) e a
-   * Visão Geral (contas, mas não as carteiras de investimento) passam a
-   * mostrar só os dados dela. null = visão consolidada. */
+  /** Conta em foco: resumo, gráficos, transações e exportação mostram só ela.
+   *  null = tudo junto. */
   activeAccountId: string | null;
   setActiveAccountId: (id: string | null) => void;
+  /** Titular em foco ("" = todos). Fica entre as telas: quem está olhando as
+   *  contas da mãe continua nelas ao ir de Finanças para Cartões. */
+  holder: string;
+  setHolder: (holder: string) => void;
 }
 
-// Não persiste de propósito — como o modo de personalização do dashboard,
-// "só a conta X" é um recorte momentâneo de análise, não uma preferência.
-// Reabrir o app dias depois já filtrado numa única conta, sem lembrar por
-// quê, seria mais confuso do que voltar sempre ao consolidado.
+// Não persiste de propósito: é um recorte do momento. Reabrir o app dias depois
+// já filtrado, sem lembrar por quê, confunde mais do que ajuda.
 export const useFinanceScopeStore = create<FinanceScopeStore>()((set) => ({
   activeAccountId: null,
   setActiveAccountId: (id) => set({ activeAccountId: id }),
+  holder: "",
+  // A conta em foco pode ser de outro titular: trocar de pessoa solta a conta.
+  setHolder: (holder) => set({ holder, activeAccountId: null }),
 }));
+
+export function useHolderScope(): [string, (holder: string) => void] {
+  return [useFinanceScopeStore((s) => s.holder), useFinanceScopeStore((s) => s.setHolder)];
+}

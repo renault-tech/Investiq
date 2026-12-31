@@ -32,303 +32,164 @@ export const TUTORIALS: Tutorial[] = [
   {
     route: "/overview",
     label: "Visão geral",
-    summary:
-      "O painel de entrada: patrimônio consolidado, evolução e os atalhos para o resto do app.",
+    summary: "Patrimônio, contas do mês e o que precisa de atenção, numa tela.",
     steps: [
-      {
-        title: "Bem-vindo ao InvestIQ",
-        body:
-          "Esta é a Visão geral — o resumo de tudo: quanto você tem investido, quanto entrou e saiu no mês e como o patrimônio evoluiu. Os números aqui são sempre consolidados, somando todas as suas carteiras.",
-      },
-      {
-        target: "topbar-privacy",
-        title: "Esconder valores",
-        body:
-          "Este botão troca todos os valores por pontinhos. Útil para abrir o app numa tela compartilhada ou numa reunião sem expor quanto você tem.",
-      },
-      {
-        target: "topbar-period",
-        title: "Período",
-        body:
-          "Muda a janela de tempo dos gráficos: último mês, seis meses, um ano ou tudo. A escolha vale para o app inteiro.",
-      },
+      { title: "Bem-vindo ao InvestIQ", body: "Aqui você vê quanto tem, quanto entrou e saiu no mês e o que vence nos próximos dias. Tudo o que aparece vem do que você lança ou importa." },
+      { target: "topbar-privacy", title: "Esconder valores", body: "Troca todos os números por pontinhos. Bom para abrir o app com alguém do lado." },
+      { target: "topbar-period", title: "Período", body: "Muda o intervalo dos gráficos: um mês, seis meses, um ano ou tudo." },
     ],
   },
   {
     route: "/finances",
-    label: "Finanças pessoais",
-    summary:
-      "Receitas, despesas, contas a pagar e o saldo de cada carteira. É aqui que entra o dia a dia do dinheiro.",
+    label: "Finanças",
+    summary: "O mês inteiro: o que entrou, o que saiu, o que falta pagar e como deve fechar.",
     steps: [
-      {
-        title: "Suas finanças",
-        body:
-          "Aqui ficam os lançamentos do dia a dia: o que entrou, o que saiu, e o saldo de cada conta. Comece cadastrando uma carteira e lançando as primeiras transações.",
-      },
-      {
-        target: "accounts-bar",
-        title: "Carteiras",
-        body:
-          "Cada conta bancária é uma carteira, com um titular opcional — dá para administrar a sua e a de outra pessoa lado a lado. Clique numa carteira para filtrar a tela inteira só por ela; clique de novo para voltar ao consolidado.",
-      },
-      {
-        target: "budgets-section",
-        title: "Orçamentos",
-        body:
-          "Defina um teto de gasto por categoria. Cada carteira tem os seus próprios tetos: com uma carteira selecionada você edita os dela, e sem nenhuma edita o consolidado.",
-      },
-      {
-        target: "new-transaction",
-        title: "Novo lançamento",
-        body:
-          "Registra receita, despesa ou transferência entre carteiras. Se preencher um vencimento futuro, a conta entra como pendente e ganha um botão \"Pagar\" para confirmar depois.",
-      },
+      { target: "accounts-bar", title: "Suas contas", body: "Clique numa conta para ver a tela só com ela e clique de novo para voltar ao total. Se você cuida do dinheiro de mais alguém, o filtro de titular separa as contas de cada pessoa." },
+      { target: "month-summary", title: "Resumo do mês", body: "A barra mostra o que já foi pago, o que está em aberto e onde ficam as receitas. O gráfico compara o gasto com o do mês passado, dia a dia." },
+      { target: "budgets-section", title: "Orçamentos", body: "Escolha uma categoria e quanto quer gastar nela por mês. A barra avisa quando está perto do limite." },
+      { target: "new-transaction", title: "Nova transação", body: "Receita, despesa, compra no cartão ou transferência. Compra parcelada já entra em todas as faturas seguintes." },
     ],
   },
   {
     route: "/finances/calendario",
     label: "Calendário",
-    summary: "O mês em grade: cada conta e cada recebimento no dia em que vence.",
+    summary: "Cada conta e cada recebimento no dia em que vence.",
     steps: [
-      {
-        title: "Calendário de contas",
-        body:
-          "Cada lançamento aparece no dia do vencimento — inclusive os recorrentes (salário, aluguel) e as parcelas. Verde é receita, vermelho é despesa; o que já foi pago fica apagado.",
-      },
-      {
-        title: "Pagar direto do dia",
-        body:
-          "Clique num dia para ver os lançamentos dele ao lado e confirmar com Pagar/Receber. O triângulo amarelo marca dia com conta vencida sem pagar.",
-      },
+      { title: "Calendário de contas", body: "Os lançamentos aparecem no dia do vencimento, com os recorrentes e as parcelas. O que já foi pago fica mais claro." },
+      { title: "Pagar pelo dia", body: "Clique num dia para ver o que vence nele e marcar como pago ou recebido. O triângulo avisa que há conta vencida." },
     ],
   },
   {
     route: "/finances/planejamento",
     label: "Planejamento",
-    summary: "Projeção de saldo dos próximos meses e as metas de poupança.",
+    summary: "Como o saldo deve ficar nos próximos meses.",
     steps: [
-      {
-        title: "Planejamento",
-        body:
-          "A projeção estima o saldo dos próximos meses somando o que já é certo (recorrências, parcelas e faturas em aberto) com uma estimativa do resto, baseada na mediana dos seus últimos seis meses.",
-      },
-      {
-        title: "Quando o saldo fica negativo",
-        body:
-          "Se a projeção cruzar o zero em algum mês, o gráfico avisa. É o número mais útil da tela: dá tempo de reagir antes de acontecer.",
-      },
+      { title: "Saldo dos próximos meses", body: "A conta soma o que já está lançado (contas fixas, parcelas e faturas) com o gasto de um mês comum seu, tirado dos últimos seis." },
+      { title: "Aviso de saldo negativo", body: "Se em algum mês o saldo passar de zero para baixo, a tela diz qual, com tempo de mudar o rumo." },
     ],
   },
   {
     route: "/finances/analise",
-    label: "Análise financeira",
-    summary: "Burn rate, taxa de poupança, fôlego e tendências por categoria.",
+    label: "Análise",
+    summary: "Quanto você gasta, quanto guarda e quais categorias mudaram.",
     steps: [
-      {
-        title: "Análise financeira",
-        body:
-          "Quatro números resumem sua saúde financeira: quanto você gasta por mês (burn rate), quanto sobra (taxa de poupança), por quantos meses o saldo aguenta sem receita (fôlego) e quais categorias subiram ou caíram.",
-      },
-      {
-        title: "Tendência por categoria",
-        body:
-          "Cada categoria é comparada com a própria mediana de seis meses, não com a média — assim um seguro anual ou uma viagem não distorce o retrato.",
-      },
+      { title: "Seus hábitos em números", body: "Gasto por mês, quanto da renda sobra e por quantos meses o saldo pagaria as contas sem nenhuma entrada." },
+      { title: "O que mudou", body: "Cada categoria é comparada com o próprio valor de costume, então um seguro anual não distorce o resto." },
     ],
   },
   {
     route: "/finances/importar",
     label: "Importar extrato",
-    summary: "Traz lançamentos do banco por arquivo OFX ou CSV, sem digitar um a um.",
+    summary: "Traz os lançamentos do banco por arquivo, sem digitar um a um.",
     steps: [
-      {
-        title: "Importar extrato",
-        body:
-          "Baixe o extrato do seu banco em OFX (ou CSV) e solte aqui. O app lê os lançamentos, sugere categorias e mostra tudo para você revisar antes de gravar.",
-      },
-      {
-        title: "Duplicatas",
-        body:
-          "Importar o mesmo arquivo duas vezes não duplica nada: lançamentos já conhecidos vêm bloqueados, e os parecidos vêm desmarcados com o lançamento existente ao lado para você comparar.",
-      },
+      { title: "Importar extrato", body: "Baixe o extrato do banco em OFX ou CSV e solte aqui. O app sugere as categorias e mostra tudo antes de gravar." },
+      { title: "Sem duplicar", body: "Importar o mesmo arquivo de novo não repete nada: o que já existe vem bloqueado, e o que é parecido vem desmarcado para você comparar." },
+    ],
+  },
+  {
+    route: "/finances/contas",
+    label: "Contas",
+    summary: "O extrato de cada conta, com o saldo dia a dia.",
+    steps: [
+      { title: "Extrato da conta", body: "Escolha a conta à esquerda. À direita ficam os lançamentos do mês com o saldo de cada dia e, embaixo, o que ainda vai entrar ou sair." },
+      { title: "Conferir saldo", body: "Se o valor não bater com o do banco, use “Conferir saldo”: você informa o valor certo e o app registra a diferença como ajuste." },
     ],
   },
   {
     route: "/finances/cards",
     label: "Cartões de crédito",
-    summary: "Faturas, limites e o lançamento das compras do cartão.",
+    summary: "Faturas mês a mês, limite e parcelas futuras.",
     steps: [
-      {
-        title: "Cartões",
-        body:
-          "Cadastre seus cartões com limite e dia de vencimento para acompanhar as faturas. Dá para subir o PDF da fatura e deixar o app extrair as compras em vez de digitar.",
-      },
+      { title: "Faturas", body: "Clique num mês para abrir a fatura dele. As futuras já mostram as parcelas e assinaturas que vão cair." },
+      { title: "Pagar a fatura", body: "“Pagar fatura” debita a conta que você escolher, no valor total ou em parte. O gasto não conta duas vezes: a despesa é a compra, o pagamento só quita." },
+      { title: "Importar o PDF", body: "No menu da fatura, envie o PDF do banco. O app lê as compras e você confere antes de lançar." },
     ],
   },
   {
     route: "/investments",
     label: "Investimentos",
-    summary: "A carteira consolidada: posições, alocação, rentabilidade e proventos.",
+    summary: "Posições, alocação, rentabilidade e proventos.",
     steps: [
-      {
-        title: "Sua carteira",
-        body:
-          "Aqui ficam suas posições com preço atual, lucro e prejuízo. Cadastre uma carteira, adicione os ativos e registre as compras — o app busca as cotações sozinho.",
-      },
-      {
-        title: "Patrimônio internacional",
-        body:
-          "Ativos em moeda estrangeira aparecem num card próprio, com o valor na moeda original ao lado do equivalente em reais, em vez de só o valor já convertido.",
-      },
+      { title: "Sua carteira", body: "Crie uma carteira, adicione os ativos e registre as compras. As cotações são buscadas sozinhas." },
+      { title: "Ativos no exterior", body: "Aparecem também na moeda original, ao lado do valor em reais." },
     ],
   },
   {
     route: "/investments/[ticker]",
     label: "Detalhe do ativo",
-    summary: "Gráfico, indicadores, fundamentos e análise por IA de um ativo.",
+    summary: "Gráfico, indicadores e fundamentos de um ativo.",
     steps: [
-      {
-        title: "Detalhe do ativo",
-        body:
-          "Gráfico de preços, indicadores técnicos e fundamentos do papel. Se você configurou uma chave de IA, o painel de análise interpreta esses dados em português.",
-      },
+      { title: "Detalhe do ativo", body: "Preço, indicadores técnicos e fundamentos. Com uma chave de IA cadastrada, você também pede um comentário sobre esses dados." },
     ],
   },
   {
     route: "/trader",
     label: "Trader",
-    summary: "Mercado ao vivo, watchlist com mini-gráficos e alertas de preço.",
+    summary: "Índices, câmbio, lista de acompanhamento e alertas de preço.",
     steps: [
-      {
-        title: "Trader",
-        body:
-          "Acompanhe o mercado em tempo quase real: índices, câmbio e commodities no topo, e sua watchlist logo abaixo com um mini-gráfico da variação recente de cada papel.",
-      },
-      {
-        title: "Alertas de preço",
-        body:
-          "Crie um alerta e o app avisa quando o papel cruzar o preço escolhido, sem você precisar ficar olhando a tela.",
-      },
+      { title: "Mercado", body: "Índices, câmbio e commodities no topo e, embaixo, os ativos que você acompanha." },
+      { title: "Alertas de preço", body: "Escolha um ativo e um preço. O app avisa quando ele chegar lá." },
     ],
   },
   {
     route: "/transactions",
     label: "Transações",
-    summary: "Todos os lançamentos num só lugar, com busca e filtros.",
+    summary: "Todos os lançamentos, com busca, filtros e ações em lote.",
     steps: [
-      {
-        title: "Transações",
-        body:
-          "A lista completa dos seus lançamentos, de todas as carteiras. Use a busca e os filtros para achar um lançamento específico; clique numa linha para ver o detalhe e o histórico da categoria.",
-      },
+      { title: "Achar um lançamento", body: "A busca olha descrição, categoria e valor. Clique na linha para ver os detalhes ao lado." },
+      { title: "Vários de uma vez", body: "Marque as linhas para pagar, trocar a categoria ou excluir todas juntas." },
     ],
   },
   {
     route: "/goals",
     label: "Metas",
-    summary: "Objetivos de poupança com aportes e acompanhamento do progresso.",
+    summary: "Objetivos com valor, prazo e aportes.",
     steps: [
-      {
-        title: "Metas",
-        body:
-          "Defina um objetivo com valor e prazo — uma reserva de emergência, uma viagem — e registre aportes. O app mostra o quanto falta e se o ritmo atual chega lá no prazo.",
-      },
+      { title: "Metas", body: "Defina quanto quer juntar e até quando. A cada aporte o app mostra quanto falta e se o ritmo chega lá no prazo." },
     ],
   },
   {
     route: "/taxes",
-    label: "Impostos & IR",
-    summary: "Apuração de ganho de capital em ações e FIIs, DARF e informe de rendimentos.",
+    label: "Impostos e IR",
+    summary: "Ganho de capital em ações e FIIs, DARF e informe anual.",
     steps: [
-      {
-        title: "Impostos & IR",
-        body:
-          "Calcula o imposto sobre vendas de ações brasileiras e FIIs mês a mês (custo médio, isenção de R$20 mil/mês em ações, prejuízo compensado com ganhos futuros). Cobre só operações comuns — day trade, ativos no exterior, cripto e renda fixa ficam de fora e devem ser conferidos à parte. Não substitui um contador.",
-      },
-      {
-        target: "tax-darf",
-        title: "DARF do mês",
-        body:
-          "Meses em que houve imposto a pagar aparecem aqui com código de receita, competência e valor — confirme o vencimento exato no e-CAC antes de pagar.",
-      },
-      {
-        target: "tax-informe",
-        title: "Informe de rendimentos",
-        body:
-          "Resumo anual para a declaração: dividendos recebidos, total vendido por classe de ativo e a posição (bens e direitos) no fim do período.",
-      },
+      { title: "Impostos e IR", body: "Calcula o imposto das vendas de ações e FIIs mês a mês, com a isenção de R$ 20 mil em ações e a compensação de prejuízos. Day trade, exterior, cripto e renda fixa ficam de fora. Confira com um contador antes de declarar." },
+      { target: "tax-darf", title: "DARF do mês", body: "Meses com imposto a pagar aparecem aqui com o código, a competência e o valor." },
+      { target: "tax-informe", title: "Informe anual", body: "Dividendos recebidos, total vendido e a posição no fim do ano, para copiar na declaração." },
     ],
   },
   {
     route: "/reports",
     label: "Relatórios",
-    summary: "Exporta o consolidado do mês em PDF ou Excel.",
+    summary: "O mês em PDF ou planilha.",
     steps: [
-      {
-        title: "Relatórios",
-        body:
-          "Gera um documento com suas finanças e investimentos do mês. Escolha PDF para ler e arquivar, ou Excel se quiser continuar a conta na planilha.",
-      },
-      {
-        target: "report-builder",
-        title: "Montar o relatório",
-        body:
-          "Abre uma tela onde você escolhe período, formato e o que entra: finanças, investimentos e gráficos. Uma prévia mostra o que vai sair antes de gerar. Se as carteiras de investimento não são suas, é só desmarcar a seção. O mesmo botão existe nas telas de Finanças e de Investimentos.",
-      },
+      { title: "Relatórios", body: "Gera um documento com as finanças e os investimentos do mês. PDF para guardar ou mandar, planilha para continuar a conta." },
+      { target: "report-builder", title: "Montar o relatório", body: "Escolha o período, o formato e o que entra. A prévia mostra o resultado antes de gerar." },
     ],
   },
   {
     route: "/analysis",
-    label: "Análise por IA",
-    summary: "Leitura da sua carteira feita por um modelo de linguagem.",
+    label: "Análise da carteira",
+    summary: "Um comentário escrito sobre concentração, riscos e pontos de atenção.",
     steps: [
-      {
-        title: "Análise por IA",
-        body:
-          "Pede a um modelo de IA uma leitura da sua carteira: concentração, riscos e pontos de atenção. Precisa de uma chave de API configurada — veja o tutorial na Central de ajuda.",
-      },
+      { title: "Análise da carteira", body: "Um modelo de IA lê suas posições e escreve um comentário. Precisa de uma chave de API sua, e a ajuda ensina a criar uma gratuita." },
     ],
   },
   {
     route: "/settings",
     label: "Configurações",
-    summary: "Conta, aparência, fonte de cotações, chaves de IA e sessões ativas.",
+    summary: "Conta, segurança, aparência, cotações e seus dados.",
     steps: [
-      {
-        title: "Configurações",
-        body:
-          "Aqui você escolhe o tema, a cor de destaque e o tamanho da fonte, define de onde vêm as cotações e cadastra suas chaves de IA.",
-      },
-      {
-        target: "settings-ai",
-        title: "Chaves de IA",
-        body:
-          "As análises por IA usam a SUA chave — ela é criptografada e nunca exibida de volta. A Central de ajuda tem o passo a passo para obter uma chave gratuita do Gemini.",
-      },
+      { title: "Configurações", body: "Tema, cor de destaque, tamanho do texto, fonte das cotações e segurança da conta." },
+      { target: "settings-security", title: "Proteja a conta", body: "Ligue a verificação em duas etapas: além da senha, o app passa a pedir um código do seu celular." },
     ],
   },
   {
     route: "/ajuda",
-    label: "Central de ajuda",
-    summary: "Tutoriais passo a passo e o que cada tela do app faz.",
+    label: "Ajuda",
+    summary: "Passo a passo e o que cada tela faz.",
     steps: [
-      {
-        title: "Central de ajuda",
-        body:
-          "Todos os tutoriais ficam aqui: como configurar a IA, como obter o token de cotações e o que cada tela faz. Use a busca para achar um assunto, ou o botão no fim da página para refazer o tour guiado.",
-      },
-    ],
-  },
-  {
-    route: "/mobile-preview",
-    label: "App mobile",
-    summary: "Prévia de como as telas principais ficam no celular.",
-    steps: [
-      {
-        title: "App mobile",
-        body:
-          "Uma prévia das telas principais no formato de celular, para conferir como o app fica na tela pequena.",
-      },
+      { title: "Ajuda", body: "Busque um assunto ou escolha uma tela. No fim da página dá para refazer o tour." },
     ],
   },
 ];
@@ -361,75 +222,86 @@ export interface HelpArticle {
 
 export const HELP_ARTICLES: HelpArticle[] = [
   {
-    id: "gemini",
-    title: "Configurar a IA do Google (Gemini) — gratuito",
-    summary:
-      "As análises por IA usam a sua própria chave, então nada é cobrado do app e seus dados não passam por terceiros. O Gemini tem um nível gratuito que já dá conta.",
-    steps: [
-      "Abra o Google AI Studio em aistudio.google.com e entre com sua conta Google.",
-      "No menu à esquerda, clique em \"Get API key\" (ou \"Obter chave de API\").",
-      "Clique em \"Create API key\" e escolha um projeto — se não tiver nenhum, o próprio site cria um para você.",
-      "Copie a chave gerada. Ela aparece uma única vez; se perder, é só gerar outra.",
-      "No InvestIQ, vá em Configurações → Inteligência artificial.",
-      "Escolha \"Gemini (Google)\" como provedor preferido.",
-      "Cole a chave no campo \"Gemini (Google)\" e clique em Salvar.",
-      "Pronto: abra a tela de Análise ou o painel de IA de um ativo para usar.",
-    ],
-    note:
-      "A chave é guardada criptografada e nunca é exibida de volta — nem para você. Para trocar, basta colar uma nova por cima. O campo \"Modelo\" pode ficar vazio: sem ele o app usa um modelo rápido e barato por padrão.",
-  },
-  {
-    id: "brapi",
-    title: "Cotações da B3 com token da Brapi — gratuito",
-    summary:
-      "Ações brasileiras funcionam sem configurar nada, mas um token gratuito da Brapi deixa as cotações mais estáveis e completas.",
-    steps: [
-      "Acesse brapi.dev e crie uma conta gratuita.",
-      "No painel, copie o seu token de acesso.",
-      "No InvestIQ, vá em Configurações → Dados de mercado.",
-      "Cole o token em \"Token Brapi (gratuito)\" e clique em Salvar.",
-      "Se quiser que a Brapi seja a fonte principal, selecione \"Brapi (B3)\" como provedor.",
-    ],
-    note:
-      "Mesmo sem token o app funciona: ele tenta o Yahoo Finance primeiro e usa a Brapi como reserva. O token só melhora a cobertura de papéis brasileiros.",
-  },
-  {
     id: "primeiros-passos",
-    title: "Primeiros passos: do zero ao painel completo",
-    summary: "A ordem que evita retrabalho quando você está começando.",
+    title: "Por onde começar",
+    summary: "A ordem que evita retrabalho.",
     steps: [
-      "Em Finanças, cadastre suas carteiras (uma por conta bancária). Se administra a conta de outra pessoa, preencha o campo Titular.",
-      "Ainda em Finanças, importe um extrato em OFX pela aba Importar — é bem mais rápido que digitar lançamento por lançamento.",
-      "Revise as categorias sugeridas na tela de importação. O app aprende: corrigiu uma vez, acerta nas próximas.",
-      "Defina orçamentos por categoria para as carteiras que você quer controlar de perto.",
-      "Em Investimentos, crie uma carteira e cadastre suas posições com as compras que você já fez.",
-      "Em Configurações, ajuste o tema e a cor de destaque, e cadastre uma chave de IA se quiser as análises automáticas.",
+      "Em Contas, cadastre uma conta por banco, com o saldo de hoje. Se cuida das contas de outra pessoa, preencha o titular.",
+      "Em Cartões, cadastre cada cartão com o dia em que a fatura fecha e o dia em que vence.",
+      "Em Finanças, abra Importar e envie o extrato em OFX do banco. É bem mais rápido do que digitar.",
+      "Confira as categorias sugeridas. O que você corrigir uma vez, o app acerta nas próximas.",
+      "Lance as contas fixas com “Repete” ligado: aluguel, internet, salário. Elas aparecem sozinhas todo mês.",
+      "Em Investimentos, crie uma carteira e registre as compras que já fez.",
     ],
   },
   {
-    id: "carteiras",
-    title: "Como as carteiras funcionam",
-    summary:
-      "Carteiras são independentes em tudo: saldo, orçamento, taxa de poupança, projeção e relatório.",
+    id: "contas",
+    title: "Contas, titulares e saldo",
+    summary: "Como separar o dinheiro de cada pessoa e manter o saldo certo.",
     steps: [
-      "Em Finanças, clique numa carteira no card de contas para filtrar a tela inteira só por ela.",
-      "Com a carteira selecionada, o resumo, os gráficos, a projeção, a análise e os orçamentos passam a mostrar só os dados dela.",
-      "Clique na carteira de novo (ou em \"Todas\") para voltar à visão consolidada.",
-      "Orçamentos seguem o mesmo recorte: com uma carteira ativa você edita os tetos dela; sem nenhuma, edita os consolidados.",
-      "Em Relatórios, dá para escolher quais carteiras entram no documento — cada uma vira uma seção própria.",
+      "Cada conta tem um saldo próprio, que muda a cada lançamento pago nela.",
+      "Preencha o titular nas contas e cartões que não são seus. O filtro de titular vale para o app inteiro.",
+      "Clique numa conta em Finanças para ver só ela. Os orçamentos também são separados: com uma conta escolhida, você edita os dela.",
+      "Se o saldo não bater com o banco, abra a conta e use “Conferir saldo”.",
+      "Para tirar uma conta do total (um dinheiro que não é seu, por exemplo), edite a conta e desligue “Somar no saldo total”.",
     ],
-    note:
-      "O filtro de carteira não é salvo entre sessões de propósito: reabrir o app dias depois já filtrado numa conta só, sem lembrar por quê, confundiria mais do que ajudaria.",
+  },
+  {
+    id: "cartao",
+    title: "Compras no cartão e pagamento da fatura",
+    summary: "Em que fatura a compra cai e por que ela não conta duas vezes.",
+    steps: [
+      "Ao lançar uma despesa, escolha o cartão em “Pago com”. O app calcula a fatura pelo dia de fechamento.",
+      "Em compra parcelada, informe o valor total e o número de parcelas. Cada uma entra na sua fatura.",
+      "Se o banco jogou a compra para outra fatura, abra o menu dela e use “Mover para” com o mês certo.",
+      "Quando a fatura fechar, clique em “Pagar fatura” e escolha a conta. O valor sai do saldo e o limite volta.",
+      "O gasto do mês conta as compras. O pagamento da fatura é só uma transferência da conta para o cartão.",
+    ],
   },
   {
     id: "contas-a-pagar",
-    title: "Contas a pagar e vencimentos",
-    summary: "Registrar hoje uma conta que só vence depois, e confirmar o pagamento na hora certa.",
+    title: "Contas a pagar e recorrentes",
+    summary: "Lançar hoje o que só vence depois.",
     steps: [
-      "Ao criar uma transação, preencha o campo \"Vencimento (se diferente)\" com a data em que a conta vence.",
-      "A conta entra como pendente e aparece com um selo de vencimento na lista.",
-      "Quando pagar de verdade, clique em \"Pagar\" na linha para confirmar.",
-      "O app avisa por notificação quando o vencimento chega e a conta ainda está em aberto.",
+      "Lance a conta com a data em que ela vence. Data futura entra como pendente.",
+      "Ligue “Repete” para o que volta todo mês.",
+      "Quando pagar, clique em “Pagar” na lista, no calendário ou no sino.",
+      "Se o valor daquele mês veio diferente, edite e escolha “Salvar só este mês”.",
+      "O app avisa quando o vencimento chega e a conta continua em aberto.",
     ],
+  },
+  {
+    id: "seguranca",
+    title: "Verificação em duas etapas",
+    summary: "Mesmo com a sua senha, ninguém entra sem o seu celular.",
+    steps: [
+      "Instale um aplicativo autenticador, como Google Authenticator, Microsoft Authenticator ou 1Password.",
+      "Em Configurações, abra Segurança e clique em “Ativar”.",
+      "Leia o QR code com o aplicativo e digite o código de seis números.",
+      "Guarde os códigos de recuperação num lugar seguro. Cada um vale uma vez e serve para entrar se você perder o celular.",
+    ],
+  },
+  {
+    id: "brapi",
+    title: "Cotações da B3 com token da Brapi",
+    summary: "O token é gratuito e deixa os preços das ações brasileiras mais estáveis.",
+    steps: [
+      "Crie uma conta em brapi.dev e copie o seu token.",
+      "Em Configurações, abra Cotações, cole o token e salve.",
+      "Se quiser usar a Brapi como fonte principal, escolha “Brapi (B3)”.",
+    ],
+    note: "Sem token o app usa o Yahoo Finance.",
+  },
+  {
+    id: "gemini",
+    title: "Chave de IA gratuita (Gemini)",
+    summary: "As análises escritas usam uma chave sua. O Google oferece uma sem custo.",
+    steps: [
+      "Abra aistudio.google.com e entre com a sua conta Google.",
+      "Clique em “Get API key” e depois em “Create API key”.",
+      "Copie a chave. Se perder, é só gerar outra.",
+      "Em Configurações, abra Inteligência artificial, escolha “Gemini (Google)”, cole a chave e salve.",
+    ],
+    note: "A chave fica criptografada e não é mostrada de novo. Ao pedir uma análise, os dados da carteira são enviados ao provedor que você escolheu.",
   },
 ];

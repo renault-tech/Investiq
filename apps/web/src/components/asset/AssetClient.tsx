@@ -107,7 +107,7 @@ export function AssetClient({ ticker }: AssetClientProps) {
         analyzing={aiStreaming}
       />
 
-      <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
+      <div className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex rounded-[11px] border border-[var(--border)] overflow-hidden">
             {PERIODS.map((p) => (

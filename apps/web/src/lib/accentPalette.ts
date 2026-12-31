@@ -1,14 +1,9 @@
-/** Cores de destaque disponíveis nas Configurações. Cada opção tem um tom
- * para o tema claro e outro para o escuro — a mesma diferença de saturação
- * que o verde padrão do design system já tem entre os dois temas (globals.css),
- * para manter o contraste de texto branco sobre botões preenchidos.
+/** Cores de destaque disponíveis nas Configurações.
  *
- * onLight/onDark: cor do texto/ícone POR CIMA do tom correspondente (light/
- * dark), escolhida pelo contraste WCAG AA (4.5:1) real de cada tom — não um
- * valor fixo. #04120D (escuro) vence contra a maioria, mas no tema claro
- * azul/roxo/rosa são saturados demais para passar com texto escuro (ex.:
- * roxo #7C3AED fica em 3.36:1 — abaixo do mínimo) e precisam de branco.
- * Valores calculados via luminância relativa (fórmula do WCAG 2.1). */
+ * Cada tom faz dois papéis: preenchimento de botão e TEXTO (valores positivos,
+ * links, item ativo). Por isso o par claro/escuro é escolhido para passar
+ * 4.5:1 (WCAG AA) contra o fundo do tema, e onLight/onDark para passar por cima
+ * do próprio tom. accentPalette.test.ts confere os quatro casos de cada cor. */
 export interface AccentOption {
   id: string;
   label: string;
@@ -25,12 +20,12 @@ export const ACCENT_PALETTE: AccentOption[] = [
   // Tem que bater com o fallback de --accent/--on-accent em globals.css: sem
   // isso, quem escolhe "Verde" explicitamente vê uma cor diferente de quem
   // nunca escolheu nada.
-  { id: "green", label: "Verde", light: "#12B981", dark: "#7DF9C4", onLight: ON_DARK, onDark: ON_DARK },
-  { id: "blue", label: "Azul", light: "#2563EB", dark: "#6C9BFF", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
-  { id: "purple", label: "Roxo", light: "#7C3AED", dark: "#A78BFA", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
-  { id: "pink", label: "Rosa", light: "#DB2777", dark: "#F472B6", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
-  { id: "orange", label: "Laranja", light: "#D97706", dark: "#FBA94C", onLight: ON_DARK, onDark: ON_DARK },
-  { id: "cyan", label: "Ciano", light: "#0891B2", dark: "#4DD4E8", onLight: ON_DARK, onDark: ON_DARK },
+  { id: "green", label: "Verde", light: "#0B7A55", dark: "#67D9A6", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
+  { id: "blue", label: "Azul", light: "#1D5FD1", dark: "#7FB0FF", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
+  { id: "purple", label: "Roxo", light: "#6B3FD4", dark: "#B49CF7", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
+  { id: "pink", label: "Rosa", light: "#BE1F66", dark: "#F48FC0", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
+  { id: "orange", label: "Laranja", light: "#A34F00", dark: "#F6AE62", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
+  { id: "cyan", label: "Ciano", light: "#0A6C84", dark: "#6ACFE0", onLight: ON_LIGHT_TEXT, onDark: ON_DARK },
 ];
 
 export const DEFAULT_ACCENT_ID = "green";

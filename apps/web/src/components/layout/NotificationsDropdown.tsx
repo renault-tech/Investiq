@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { Popover } from "radix-ui";
+import { TOPBAR_BUTTON } from "./topbar-button";
 import { Bell, Check, TrendingUp, Wallet, CircleDollarSign, Info } from "lucide-react";
 import { useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from "@/hooks/useNotifications";
 import { Notification } from "@/lib/notifications-api";
@@ -27,44 +29,37 @@ function timeAgo(iso: string): string {
 
 export function NotificationsDropdown() {
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
   const { data, isError } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
 
-  useEffect(() => {
-    const onClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
-  }, []);
-
   const unreadCount = data?.unread_count ?? 0;
 
   return (
-    <div className="relative" ref={containerRef}>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="relative p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        aria-label={`Notificações${unreadCount > 0 ? ` (${unreadCount} não lidas)` : ""}`}
-      >
-        <Bell size={16} />
-        {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 w-2 h-2 bg-[var(--danger)] rounded-full border border-[var(--surface)]" />
-        )}
-      </button>
-
-      {open && (
-        <div className="absolute right-0 mt-2 w-80 bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-lg z-50 max-h-96 flex flex-col">
-          <div className="flex items-center justify-between p-3 border-b border-[var(--border)]">
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Notificações</h3>
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button
+          className={`relative ${TOPBAR_BUTTON} ${open ? "bg-[var(--surface-2)] text-[var(--text-primary)]" : ""}`}
+          aria-label={`Notificações${unreadCount > 0 ? ` (${unreadCount} não lidas)` : ""}`}
+          title="Notificações"
+        >
+          <Bell size={17} />
+          {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--danger)]" />}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="end"
+          sideOffset={8}
+          collisionPadding={10}
+          className="glass-pop animate-pop z-[80] w-[360px] max-w-[calc(100vw-20px)] max-h-[min(480px,var(--radix-popover-content-available-height))] rounded-[16px] flex flex-col outline-none"
+        >
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+            <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">Notificações</h3>
             {unreadCount > 0 && (
               <button
                 onClick={() => markAllRead.mutate()}
-                className="flex items-center gap-1 text-xs text-[var(--navy)] dark:text-[var(--accent)] hover:underline"
+                className="flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
               >
                 <Check size={12} /> Marcar todas como lidas
               </button>
@@ -89,19 +84,19 @@ export function NotificationsDropdown() {
                     <li key={notif.id}>
                       <button
                         onClick={() => unread && markRead.mutate(notif.id)}
-                        className={`w-full text-left flex gap-2.5 p-3 hover:bg-slate-50 dark:hover:bg-slate-900/50 ${
-                          unread ? "bg-slate-50/60 dark:bg-slate-900/30" : ""
+                        className={`w-full text-left flex gap-3 px-4 py-3 hover:bg-[var(--surface-2)] ${
+                          unread ? "bg-[var(--surface-2)]" : ""
                         }`}
                       >
                         <Icon size={15} className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-medium text-[var(--text-primary)] truncate">
+                          <p className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
                             {notif.title}
                           </p>
                           {notif.body && (
-                            <p className="text-xs text-[var(--text-muted)] mt-0.5 line-clamp-2">{notif.body}</p>
+                            <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5 line-clamp-2">{notif.body}</p>
                           )}
-                          <p className="text-[10px] text-[var(--text-muted)] mt-1">{timeAgo(notif.created_at)}</p>
+                          <p className="text-[12px] text-[var(--text-muted)] mt-1">{timeAgo(notif.created_at)}</p>
                         </div>
                         {unread && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0 mt-1.5" />}
                       </button>
@@ -111,8 +106,8 @@ export function NotificationsDropdown() {
               </ul>
             )}
           </div>
-        </div>
-      )}
-    </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

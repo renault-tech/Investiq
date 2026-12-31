@@ -1,382 +1,135 @@
 "use client";
 
-import { suggestAssetType } from "@/lib/asset-type-suggest";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { addPosition, createTransaction } from "@/lib/portfolio-api";
-import { Modal } from "@/components/ui/Modal";
-import { Button } from "@/components/ui/Button";
+import { invalidatePortfolios } from "@/hooks/usePositionActions";
+import { apiErrorMessage } from "@/lib/api-error";
+import { ASSET_CLASSES, suggestAssetType } from "@/lib/asset-type-suggest";
+import { formatBR, todayISO } from "@/lib/dates";
+import { formatPlain } from "@/lib/money";
 import { parseBRNumber, parseBRQuantity, sanitizeNumericInput } from "@/lib/number-format";
+import { addPosition, createTransaction } from "@/lib/portfolio-api";
+import { Button } from "@/components/ui/Button";
+import { DateField } from "@/components/ui/DateField";
+import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
+import { MoneyField } from "@/components/ui/MoneyField";
+import { Segmented } from "@/components/ui/Segmented";
+import { Select } from "@/components/ui/Select";
 
-interface AddPositionModalProps {
-  portfolioId: string;
-  onClose: () => void;
-}
+type Kind = "market" | "fixed_income" | "cash";
 
-const fieldClass =
-  "w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-md text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] font-mono";
-
-/** Ticker sintético a partir do nome — reserva/caixa não tem um código de
- * mercado de verdade, mas o backend ainda usa "ticker" como identificador
- * único do ativo. */
-function slugifyForTicker(name: string): string {
-  const slug = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+/** Renda fixa e reserva não têm código de bolsa, mas o ativo precisa de um. */
+function syntheticTicker(name: string): string {
+  const slug = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return `CX-${slug}`.slice(0, 20);
 }
 
-type InvestmentKind = "market" | "fixed_income" | "cash";
-
-const KIND_OPTIONS: { value: InvestmentKind; label: string }[] = [
-  { value: "market", label: "Renda variável (ação, FII, ETF, cripto...)" },
-  { value: "fixed_income", label: "Renda fixa (CDB, Tesouro, LCI/LCA...)" },
-  { value: "cash", label: "Reserva / caixa (cofrinho, saldo em conta)" },
-];
-
-// A classe do ativo hoje só importa pra apuração de IR (Impostos & IR
-// distingue ação B3 de FII pela regra de isenção/alíquota) — sem isso o
-// backend classificava tudo genericamente como "stock" e a apuração nunca
-// encontrava nada pra calcular.
-const MARKET_ASSET_TYPE_OPTIONS = [
-  { value: "stock_br", label: "Ação / unit (B3)" },
-  { value: "fii", label: "FII" },
-  { value: "etf", label: "ETF" },
-  { value: "stock_us", label: "Ação estrangeira" },
-  { value: "crypto", label: "Criptomoeda" },
-  { value: "commodity", label: "Commodity" },
-] as const;
-
-export function AddPositionModal({ portfolioId, onClose }: AddPositionModalProps) {
+export function AddPositionModal({ portfolioId, onClose }: { portfolioId: string; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<InvestmentKind>("market");
+  const [kind, setKind] = useState<Kind>("market");
   const [ticker, setTicker] = useState("");
-  const [marketAssetType, setMarketAssetType] = useState<string>("stock_br");
-  // Enquanto a pessoa não escolher a classe à mão, ela acompanha o palpite
-  // pelo formato do ticker (HGLG11 → FII, BOVA11 → ETF, AAPL → exterior).
-  const [assetTypeTouched, setAssetTypeTouched] = useState(false);
-  const [cashName, setCashName] = useState("");
-  const [fixedIncomeName, setFixedIncomeName] = useState("");
-  const [fixedIncomeRate, setFixedIncomeRate] = useState("");
-  const [fixedIncomeMaturity, setFixedIncomeMaturity] = useState("");
-  const [broker, setBroker] = useState("");
-  const [targetPct, setTargetPct] = useState("");
-
+  const [assetClass, setAssetClass] = useState("stock_br");
+  // Até a pessoa escolher, a classe acompanha o formato do código (HGLG11 é FII).
+  const [classTouched, setClassTouched] = useState(false);
+  const [name, setName] = useState("");
+  const [rate, setRate] = useState("");
+  const [maturity, setMaturity] = useState("");
   const [quantity, setQuantity] = useState("");
   const [price, setPrice] = useState("");
-  const [cashAmount, setCashAmount] = useState("");
-  const [fixedIncomeAmount, setFixedIncomeAmount] = useState("");
+  const [amount, setAmount] = useState<number | null>(null);
+  const [date, setDate] = useState(todayISO());
+  const [broker, setBroker] = useState("");
+  const [target, setTarget] = useState("");
 
-  const mutation = useMutation({
+  const market = kind === "market";
+  const identity = (market ? ticker : name).trim();
+  const qty = market ? parseBRQuantity(quantity) : amount;
+  // Renda fixa e reserva valem R$ 1 por unidade: a quantidade é o próprio valor.
+  const unit = market ? parseBRNumber(price) : 1;
+  const foreign = assetClass === "stock_us" || (assetClass === "crypto" && !/BRL$/.test(ticker)) || assetClass === "commodity";
+  const total = market && qty && unit ? qty * unit : null;
+  const targetValue = parseBRNumber(target);
+  const targetError = targetValue !== null && (targetValue < 0 || targetValue > 100) ? "Entre 0 e 100." : undefined;
+
+  const save = useMutation({
     mutationFn: async () => {
-      const isCash = kind === "cash";
-      const isFixedIncome = kind === "fixed_income";
-      // Renda fixa não tem cotação de mercado — mesmo golpe do caixa/reserva
-      // (quantidade = valor investido, preço travado em 1). Taxa/vencimento
-      // não têm campo próprio no Asset (evita migração pra um v1); entram
-      // como texto no nome, onde aparecem em qualquer lista/gráfico que já
-      // mostra o nome do ativo.
-      const rawName = isCash ? cashName : isFixedIncome ? fixedIncomeName : "";
-      const fixedIncomeSuffix = isFixedIncome
-        ? [fixedIncomeRate.trim(), fixedIncomeMaturity ? `venc. ${new Date(fixedIncomeMaturity + "T12:00:00").toLocaleDateString("pt-BR")}` : ""]
-            .filter(Boolean)
-            .join(" · ")
-        : "";
-      const displayName =
-        kind === "market"
-          ? ticker.toUpperCase().trim()
-          : fixedIncomeSuffix
-            ? `${rawName.trim()} (${fixedIncomeSuffix})`
-            : rawName.trim();
-      const resolvedTicker = kind === "market" ? ticker.toUpperCase().trim() : slugifyForTicker(rawName);
-
-      // 1. Cria a posição
-      const position = await addPosition(portfolioId, {
-        ticker: resolvedTicker,
+      const details = kind === "fixed_income" ? [rate.trim(), maturity && `vence ${formatBR(maturity)}`].filter(Boolean).join(", ") : "";
+      const position = (await addPosition(portfolioId, {
+        ticker: market ? identity : syntheticTicker(identity),
         broker: broker.trim() || undefined,
-        target_weight: parseBRNumber(targetPct) != null ? parseBRNumber(targetPct)! / 100 : undefined,
-        asset_type: isCash ? "cash" : isFixedIncome ? "fixed_income_br" : marketAssetType,
-        name: kind !== "market" ? displayName : undefined,
-      }) as { id: string };
-
-      // 2. Registra transação inicial — caixa/reserva e renda fixa sempre a
-      // R$1,00 por "unidade" (a quantidade já É o valor investido/guardado);
-      // ativo de mercado só se qty+preço informados.
-      const numQty = isCash ? parseBRNumber(cashAmount) : isFixedIncome ? parseBRNumber(fixedIncomeAmount) : parseBRQuantity(quantity);
-      const numPrice = isCash || isFixedIncome ? 1 : parseBRNumber(price);
-      if (numQty != null && numPrice != null && numQty > 0) {
-        await createTransaction({
-          position_id: position.id,
-          transaction_type: "buy",
-          quantity: numQty,
-          unit_price: numPrice,
-          fees: 0,
-          // Sem fx_rate: o backend resolve pela moeda do ativo. Fixar 1 aqui
-          // gravava o custo de um ativo em dólar como se fosse em reais.
-          transaction_date: new Date().toISOString().split("T")[0],
-        });
+        target_weight: targetValue !== null ? targetValue / 100 : undefined,
+        asset_type: market ? assetClass : kind === "cash" ? "cash" : "fixed_income_br",
+        name: market ? undefined : details ? `${identity} (${details})` : identity,
+      })) as { id: string };
+      if (qty && unit) {
+        // Sem câmbio: o servidor usa o do dia, pela moeda do ativo.
+        await createTransaction({ position_id: position.id, transaction_type: "buy", quantity: qty, unit_price: unit, fees: 0, transaction_date: date });
       }
-
-      return displayName;
     },
-    onSuccess: (tickerName) => {
-      queryClient.invalidateQueries({ queryKey: ["portfolio-summary", portfolioId] });
-      queryClient.invalidateQueries({ queryKey: ["portfolio-look-through", portfolioId] });
-      toast.success(`${tickerName} adicionado à carteira!`);
-      onClose();
-    },
-    onError: (err: unknown) => {
-      // Sempre invalida — a posição pode ter sido criada antes da transação falhar
-      queryClient.invalidateQueries({ queryKey: ["portfolio-summary", portfolioId] });
-      queryClient.invalidateQueries({ queryKey: ["portfolio-look-through", portfolioId] });
-      const raw =
-        err != null &&
-        typeof err === "object" &&
-        "response" in err
-          ? (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
-          : undefined;
-      // Num 422 de validação do FastAPI, `detail` é uma lista de objetos
-      // {msg,...} — passar isso direto pro toast quebra a página inteira
-      // (React não renderiza objeto/array como filho).
-      const detail =
-        typeof raw === "string"
-          ? raw
-          : Array.isArray(raw) && raw.length > 0 && raw[0] && typeof raw[0] === "object" && "msg" in raw[0]
-          ? String((raw[0] as { msg: unknown }).msg)
-          : undefined;
-      toast.error(detail || "Erro ao adicionar ativo. Verifique se o ticker é válido.");
-    },
+    onSuccess: () => { toast.success(`${identity} entrou na carteira.`); onClose(); },
+    onError: (err) => toast.error(apiErrorMessage(err, "Não foi possível adicionar. Confira o código do ativo.")),
+    // O ativo pode ter sido criado antes de a compra falhar.
+    onSettled: () => invalidatePortfolios(queryClient),
   });
+
+  const ready = !!identity && !targetError && !!date;
 
   return (
     <Modal
-      title="Adicionar Ativo"
+      title="Adicionar ativo"
       onClose={onClose}
       footer={
         <>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => mutation.mutate()}
-            disabled={
-              !(kind === "market" ? ticker.trim() : kind === "cash" ? cashName.trim() : fixedIncomeName.trim()) ||
-              mutation.isPending
-            }
-            loading={mutation.isPending}
-          >
-            {mutation.isPending ? "Adicionando..." : "Adicionar"}
-          </Button>
+          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" form="position-form" disabled={!ready} loading={save.isPending}>Adicionar</Button>
         </>
       }
     >
-      <div className="space-y-3">
-        <div>
-          <label htmlFor="position-kind" className="block text-[10px] text-[var(--text-muted)] mb-1">
-            Tipo de investimento
-          </label>
-          <select
-            id="position-kind"
-            value={kind}
-            onChange={(e) => setKind(e.target.value as InvestmentKind)}
-            className={fieldClass}
-          >
-            {KIND_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-        </div>
+      <form id="position-form" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate(); }}>
+        <Segmented block size="md" ariaLabel="Tipo de investimento" value={kind} onChange={setKind} options={[{ value: "market", label: "Bolsa e cripto" }, { value: "fixed_income", label: "Renda fixa" }, { value: "cash", label: "Reserva" }]} />
 
-        {kind === "market" ? (
+        {market ? (
           <>
-            <div>
-              <label htmlFor="position-ticker" className="block text-[10px] text-[var(--text-muted)] mb-1">
-                Ticker <span className="text-[var(--danger)]">*</span>
-              </label>
-              <input
-                id="position-ticker"
-                type="text"
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Input
+                label="Código"
                 value={ticker}
                 onChange={(e) => {
-                  const next = e.target.value.toUpperCase();
+                  const next = e.target.value.toUpperCase().trim();
                   setTicker(next);
-                  if (!assetTypeTouched) setMarketAssetType(suggestAssetType(next) ?? "stock_br");
+                  if (!classTouched) setAssetClass(suggestAssetType(next) ?? "stock_br");
                 }}
+                placeholder="PETR4, HGLG11, AAPL"
                 maxLength={20}
-                className={fieldClass}
-                placeholder="Ex: PETR4"
+                autoFocus
               />
+              <Select label="Classe" value={assetClass} onChange={(v) => { setAssetClass(v); setClassTouched(true); }} options={ASSET_CLASSES} />
+              <Input label="Quantidade" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(sanitizeNumericInput(e.target.value))} placeholder="100" hint="Fração com vírgula: 0,5" />
+              <Input label={`Preço de compra (${foreign ? "US$" : "R$"})`} inputMode="decimal" value={price} onChange={(e) => setPrice(sanitizeNumericInput(e.target.value))} placeholder="32,50" hint={total ? `Total ${foreign ? "US$" : "R$"} ${formatPlain(total)}` : "Preço por unidade"} />
             </div>
-
-            <div>
-              <label htmlFor="pos-asset-class" className="block text-[10px] text-[var(--text-muted)] mb-1">Classe</label>
-              <select
-                id="pos-asset-class"
-                value={marketAssetType}
-                onChange={(e) => { setMarketAssetType(e.target.value); setAssetTypeTouched(true); }}
-                className={fieldClass}
-              >
-                {MARKET_ASSET_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="pos-qty" className="block text-[10px] text-[var(--text-muted)] mb-1">Quantidade</label>
-                <input
-                  id="pos-qty"
-                  type="text"
-                  inputMode="decimal"
-                  value={quantity}
-                  onChange={(e) => setQuantity(sanitizeNumericInput(e.target.value))}
-                  className={fieldClass}
-                  placeholder="Opcional"
-                />
-              </div>
-              <div>
-                <label htmlFor="pos-price" className="block text-[10px] text-[var(--text-muted)] mb-1">Preço Atual</label>
-                <input
-                  id="pos-price"
-                  type="text"
-                  inputMode="decimal"
-                  value={price}
-                  onChange={(e) => setPrice(sanitizeNumericInput(e.target.value))}
-                  className={fieldClass}
-                  placeholder="R$ Opcional"
-                />
-              </div>
-            </div>
-          </>
-        ) : kind === "fixed_income" ? (
-          <>
-            <div>
-              <label htmlFor="position-fi-name" className="block text-[10px] text-[var(--text-muted)] mb-1">
-                Nome do título <span className="text-[var(--danger)]">*</span>
-              </label>
-              <input
-                id="position-fi-name"
-                type="text"
-                value={fixedIncomeName}
-                onChange={(e) => setFixedIncomeName(e.target.value)}
-                maxLength={60}
-                className={fieldClass}
-                placeholder="Ex: CDB Banco X, Tesouro IPCA+ 2029"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="pos-fi-amount" className="block text-[10px] text-[var(--text-muted)] mb-1">Valor investido</label>
-              <input
-                id="pos-fi-amount"
-                type="text"
-                inputMode="decimal"
-                value={fixedIncomeAmount}
-                onChange={(e) => setFixedIncomeAmount(sanitizeNumericInput(e.target.value))}
-                className={fieldClass}
-                placeholder="R$ Opcional"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="pos-fi-rate" className="block text-[10px] text-[var(--text-muted)] mb-1">Taxa / indexador</label>
-                <input
-                  id="pos-fi-rate"
-                  type="text"
-                  value={fixedIncomeRate}
-                  onChange={(e) => setFixedIncomeRate(e.target.value)}
-                  maxLength={40}
-                  className={fieldClass}
-                  placeholder="Ex: CDI + 2%, IPCA + 6%"
-                />
-              </div>
-              <div>
-                <label htmlFor="pos-fi-maturity" className="block text-[10px] text-[var(--text-muted)] mb-1">Vencimento</label>
-                <input
-                  id="pos-fi-maturity"
-                  type="date"
-                  value={fixedIncomeMaturity}
-                  onChange={(e) => setFixedIncomeMaturity(e.target.value)}
-                  className={fieldClass}
-                />
-              </div>
-            </div>
-            <p className="text-[10px] text-[var(--text-muted)]">
-              Sem cotação de mercado — o valor investido é o próprio saldo, sempre a R$ 1,00 por unidade.
-              Taxa e vencimento aparecem junto ao nome do título.
-            </p>
           </>
         ) : (
           <>
-            <div>
-              <label htmlFor="position-cash-name" className="block text-[10px] text-[var(--text-muted)] mb-1">
-                Nome <span className="text-[var(--danger)]">*</span>
-              </label>
-              <input
-                id="position-cash-name"
-                type="text"
-                value={cashName}
-                onChange={(e) => setCashName(e.target.value)}
-                maxLength={60}
-                className={fieldClass}
-                placeholder="Ex: Cofrinho Mercado Pago"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="pos-cash-amount" className="block text-[10px] text-[var(--text-muted)] mb-1">Valor guardado</label>
-              <input
-                id="pos-cash-amount"
-                type="text"
-                inputMode="decimal"
-                value={cashAmount}
-                onChange={(e) => setCashAmount(sanitizeNumericInput(e.target.value))}
-                className={fieldClass}
-                placeholder="R$ Opcional"
-              />
-              <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                Sem cotação de mercado — o valor guardado é o próprio saldo, sempre a R$ 1,00 por unidade.
-              </p>
-            </div>
+            <Input label="Nome" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "cash" ? "Cofrinho Mercado Pago" : "Tesouro IPCA+ 2029"} maxLength={60} autoFocus />
+            <MoneyField label={kind === "cash" ? "Valor guardado" : "Valor investido"} value={amount} onChange={setAmount} hint="O valor não acompanha o mercado. Atualize quando quiser." />
+            {kind === "fixed_income" && (
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Input label="Taxa" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="110% do CDI" maxLength={40} />
+                <DateField label="Vencimento" value={maturity} onChange={setMaturity} clearable />
+              </div>
+            )}
           </>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="position-target-weight" className="block text-[10px] text-[var(--text-muted)] mb-1">Alvo na carteira %</label>
-            <input
-              id="position-target-weight"
-              type="text"
-              inputMode="decimal"
-              value={targetPct}
-              onChange={(e) => setTargetPct(sanitizeNumericInput(e.target.value))}
-              max={100}
-              className={fieldClass}
-              placeholder="Ex: 5%"
-            />
-          </div>
-          <div>
-            <label htmlFor="position-broker" className="block text-[10px] text-[var(--text-muted)] mb-1">
-              {kind === "market" ? "Corretora" : "Instituição"}
-            </label>
-            <input
-              id="position-broker"
-              type="text"
-              value={broker}
-              onChange={(e) => setBroker(e.target.value)}
-              className={fieldClass}
-              placeholder={kind === "market" ? "Ex: NuInvest" : "Ex: Banco X"}
-            />
-          </div>
+        <div className="grid sm:grid-cols-3 gap-4">
+          <DateField label={market ? "Data da compra" : "Data"} value={date} onChange={setDate} max={todayISO()} />
+          <Input label={market ? "Corretora" : "Instituição"} value={broker} onChange={(e) => setBroker(e.target.value)} placeholder="Opcional" maxLength={80} />
+          <Input label="Meta na carteira (%)" inputMode="decimal" value={target} onChange={(e) => setTarget(sanitizeNumericInput(e.target.value))} placeholder="Opcional" error={targetError} />
         </div>
-      </div>
+        {market && <p className="text-[12.5px] text-[var(--text-muted)]">Sem quantidade e preço, o ativo entra só para acompanhar.</p>}
+      </form>
     </Modal>
   );
 }

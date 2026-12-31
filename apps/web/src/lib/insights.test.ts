@@ -62,7 +62,7 @@ describe("buildInsights", () => {
       ],
     }), undefined);
     expect(out).toHaveLength(1);
-    expect(text(out[0].parts)).toBe("Em outubro sobrou 30% da sua renda — acima dos 20% de referência.");
+    expect(text(out[0].parts)).toBe("Em outubro sobrou 30% da sua renda, acima dos 20% de referência.");
   });
 
   it("fôlego curto vira alerta", () => {

@@ -1,149 +1,109 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import dynamic from "next/dynamic";
+import { TrendingUp } from "lucide-react";
 import { useForecast } from "@/hooks/useForecast";
 import { useCategories } from "@/hooks/useFinance";
-import { formatBRLExact, formatBRLCompact } from "@/components/charts/chartTheme";
+import { useMask } from "@/hooks/useMask";
+import { useFinanceScopeStore } from "@/store/useFinanceScopeStore";
+import { monthLabel } from "@/lib/dates";
+import { formatBRL } from "@/lib/money";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Panel } from "@/components/ui/Panel";
+import { Segmented } from "@/components/ui/Segmented";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ForecastSection } from "./ForecastSection";
+import { AccountsBar } from "./AccountsBar";
 import { BudgetsSection } from "./BudgetsSection";
-import type { ForecastMonth } from "@/lib/forecast-api";
 
-const HORIZONS = [3, 6, 12] as const;
+const ForecastChart = dynamic(() => import("./ForecastChart").then((m) => m.ForecastChart), { ssr: false, loading: () => <Skeleton className="h-full" /> });
 
-function monthLabel(month: string): string {
-  const [year, mon] = month.split("-").map(Number);
-  const label = new Date(year, mon - 1, 1).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" });
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
+type Horizon = "3" | "6" | "12";
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  hint,
-  danger,
-}: {
-  icon: typeof Wallet;
-  label: string;
-  value: string;
-  hint?: string;
-  danger?: boolean;
-}) {
+function Stat({ label, value, note, danger }: { label: string; value: string; note?: string; danger?: boolean }) {
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-4">
-      <div className="flex items-center gap-2 text-[var(--text-muted)] mb-1">
-        <Icon size={14} />
-        <span className="text-xs">{label}</span>
-      </div>
-      <p className="font-mono text-xl" style={{ color: danger ? "var(--danger)" : "var(--text-primary)" }}>{value}</p>
-      {hint && <p className="text-xs text-[var(--text-muted)] mt-0.5">{hint}</p>}
+    <div className="min-w-0">
+      <div className="text-[12.5px] text-[var(--text-secondary)]">{label}</div>
+      <div className={`text-[clamp(18px,1.5vw,24px)] font-semibold tracking-[-.02em] tabular-nums mt-0.5 ${danger ? "text-[var(--danger)]" : ""}`}>{value}</div>
+      {note && <div className="text-[12.5px] text-[var(--text-muted)]">{note}</div>}
     </div>
   );
 }
 
 export function PlanningClient() {
-  const [months, setMonths] = useState<(typeof HORIZONS)[number]>(6);
-  const [accountId, setAccountId] = useState<string | null>(null);
-  const [holder, setHolder] = useState("");
+  const mask = useMask();
+  const [horizon, setHorizon] = useState<Horizon>("6");
+  const holder = useFinanceScopeStore((s) => s.holder);
+  const accountId = useFinanceScopeStore((s) => s.activeAccountId);
   const { data: categories = [] } = useCategories();
-  const { data: forecast, isLoading, isError, refetch } = useForecast(months, accountId, holder || undefined);
+  const { data: forecast, isLoading, isError, refetch } = useForecast(Number(horizon), accountId, holder || undefined);
 
-  const lastMonth = forecast?.months.at(-1);
-  const worstMonth = forecast?.months.reduce<ForecastMonth | undefined>(
-    (worst, m) => (!worst || m.balance_realistic < worst.balance_realistic ? m : worst),
-    undefined
-  );
+  const months = forecast?.months ?? [];
+  const last = months.at(-1);
+  const worst = months.reduce<(typeof months)[number] | undefined>((w, m) => (!w || Number(m.balance_realistic) < Number(w.balance_realistic) ? m : w), undefined);
+  const money = (v: unknown) => mask(formatBRL(Number(v)));
+  const estimated = months.some((m) => Number(m.estimated_income) > 0 || Number(m.estimated_expense) > 0);
 
   return (
-    <div className="p-[26px_30px_60px] flex flex-col gap-[18px]">
-      <h1 className="text-xl font-semibold text-[var(--text-primary)]">Planejamento</h1>
+    <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 flex flex-col gap-4">
+      <AccountsBar />
 
-      {isLoading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-20" />
-          ))}
-        </div>
-      ) : forecast ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard icon={Wallet} label="Saldo atual" value={formatBRLExact(forecast.current_balance)} />
-          <StatCard
-            icon={TrendingUp}
-            label={`Projeção realista em ${months}m`}
-            value={lastMonth ? formatBRLExact(lastMonth.balance_realistic) : "—"}
-            hint={lastMonth ? `Com o certo + estimativa · ${monthLabel(lastMonth.month)}` : undefined}
-          />
-          <StatCard
-            icon={TrendingDown}
-            label={`Só o comprometido em ${months}m`}
-            value={lastMonth ? formatBRLExact(lastMonth.balance_committed) : "—"}
-            hint="Sem contar estimativas"
-          />
-          <StatCard
-            icon={AlertTriangle}
-            label="Pior mês projetado"
-            value={worstMonth ? formatBRLExact(worstMonth.balance_realistic) : "—"}
-            hint={worstMonth ? monthLabel(worstMonth.month) : undefined}
-            danger={!!worstMonth && Number(worstMonth.balance_realistic) < 0}
-          />
-        </div>
-      ) : null}
+      <Panel
+        title="Saldo dos próximos meses"
+        aside={<Segmented ariaLabel="Quantos meses à frente" value={horizon} onChange={setHorizon} options={[{ value: "3", label: "3 meses" }, { value: "6", label: "6 meses" }, { value: "12", label: "1 ano" }]} />}
+      >
+        {isError ? <ErrorState title="Não foi possível calcular os próximos meses." onRetry={refetch} /> : isLoading ? <Skeleton className="h-[420px]" /> : !last ? (
+          <EmptyState icon={TrendingUp} title="Ainda não há o que projetar" description="Lance contas fixas, salário ou parcelas e os próximos meses aparecem aqui." />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pb-5 mb-5 border-b border-[var(--border)]">
+              <Stat label="Saldo hoje" value={money(forecast?.current_balance)} />
+              <Stat label={`Em ${monthLabel(last.month)}`} value={money(last.balance_realistic)} danger={Number(last.balance_realistic) < 0} note={estimated ? "com o gasto de um mês comum" : undefined} />
+              <Stat label="Só com o que já está lançado" value={money(last.balance_committed)} danger={Number(last.balance_committed) < 0} />
+              {worst && <Stat label="Mês mais apertado" value={money(worst.balance_realistic)} note={monthLabel(worst.month)} danger={Number(worst.balance_realistic) < 0} />}
+            </div>
+            {forecast?.negative_from && (
+              <p className="mb-4 px-3.5 py-2.5 rounded-[11px] text-[13px] text-[var(--danger)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)]">
+                Nesse ritmo, o saldo fica negativo em {monthLabel(forecast.negative_from)}.
+              </p>
+            )}
+            <div className="h-[320px]"><ForecastChart months={months} negativeFrom={forecast?.negative_from ?? null} /></div>
+          </>
+        )}
+      </Panel>
 
-      <ForecastSection
-        months={months}
-        onMonthsChange={setMonths}
-        accountId={accountId}
-        onAccountIdChange={setAccountId}
-        holder={holder}
-        onHolderChange={setHolder}
-        forecast={forecast}
-        isLoading={isLoading}
-        isError={isError}
-        refetch={refetch}
-      />
-
-      {forecast && forecast.months.length > 0 && (
-        <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)] overflow-x-auto">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-3">Detalhamento mensal</h2>
-          <table className="w-full text-sm min-w-[620px]">
-            <thead>
-              <tr className="text-left text-xs text-[var(--text-muted)] border-b border-[var(--border)]">
-                <th className="px-2 py-2 font-medium">Mês</th>
-                <th className="px-2 py-2 font-medium text-right">Receita conhecida</th>
-                <th className="px-2 py-2 font-medium text-right">Despesa conhecida</th>
-                <th className="px-2 py-2 font-medium text-right">Estimativa</th>
-                <th className="px-2 py-2 font-medium text-right">Saldo realista</th>
-              </tr>
-            </thead>
-            <tbody>
-              {forecast.months.map((m) => (
-                <tr key={m.month} className="border-b border-[var(--border)]">
-                  <td className="px-2 py-2 text-[var(--text-secondary)] whitespace-nowrap">{monthLabel(m.month)}</td>
-                  <td className="px-2 py-2 text-right font-mono text-[var(--accent)] whitespace-nowrap">
-                    {formatBRLCompact(Number(m.committed_income))}
-                  </td>
-                  <td className="px-2 py-2 text-right font-mono text-[var(--danger)] whitespace-nowrap">
-                    {formatBRLCompact(Number(m.committed_expense))}
-                  </td>
-                  <td className="px-2 py-2 text-right font-mono text-[var(--text-muted)] whitespace-nowrap">
-                    +{formatBRLCompact(Number(m.estimated_income))} / −{formatBRLCompact(Number(m.estimated_expense))}
-                  </td>
-                  <td
-                    className="px-2 py-2 text-right font-mono font-semibold whitespace-nowrap"
-                    style={{ color: Number(m.balance_realistic) < 0 ? "var(--danger)" : "var(--text-primary)" }}
-                  >
-                    {formatBRLExact(Number(m.balance_realistic))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <BudgetsSection categories={categories} />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
+        {months.length > 0 && (
+          <Panel title="Mês a mês">
+            <div className="overflow-x-auto">
+              <table className="density-table w-full text-[13.5px] min-w-[600px]">
+                <thead>
+                  <tr className="text-[12.5px] text-[var(--text-secondary)] border-b border-[var(--border)]">
+                    <th className="py-2 text-left font-medium">Mês</th>
+                    <th className="py-2 text-right font-medium">Entradas lançadas</th>
+                    <th className="py-2 text-right font-medium">Saídas lançadas</th>
+                    <th className="py-2 text-right font-medium">Gasto estimado</th>
+                    <th className="py-2 text-right font-medium">Saldo</th>
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {months.map((m) => (
+                    <tr key={m.month} className="border-b border-[var(--border)] last:border-0">
+                      <td className="py-2.5">{monthLabel(m.month)}</td>
+                      <td className="py-2.5 text-right">{money(m.committed_income)}</td>
+                      <td className="py-2.5 text-right">{money(m.committed_expense)}</td>
+                      <td className="py-2.5 text-right text-[var(--text-secondary)]">{money(m.estimated_expense)}</td>
+                      <td className={`py-2.5 text-right font-semibold ${Number(m.balance_realistic) < 0 ? "text-[var(--danger)]" : ""}`}>{money(m.balance_realistic)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        )}
+        <Panel><BudgetsSection categories={categories} /></Panel>
+      </div>
     </div>
   );
 }

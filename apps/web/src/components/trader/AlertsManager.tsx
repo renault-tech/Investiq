@@ -7,6 +7,7 @@ import { useAlerts, useCreateAlert, useDeleteAlert, useUpdateAlert } from "@/hoo
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { parseBRNumber } from "@/lib/number-format";
+import { Select } from "@/components/ui/Select";
 
 export function AlertsManager() {
   const { data: alerts = [], isLoading } = useAlerts();
@@ -41,7 +42,7 @@ export function AlertsManager() {
       {showForm && (
         <form onSubmit={handleCreate} className="flex items-end gap-2 mb-4 pb-4 border-b border-[var(--border)] flex-wrap">
           <div>
-            <label className="block text-[10px] text-[var(--text-muted)] mb-1">Ticker</label>
+            <label className="block text-[11px] text-[var(--text-muted)] mb-1">Ticker</label>
             <input
               type="text"
               value={ticker}
@@ -51,25 +52,26 @@ export function AlertsManager() {
             />
           </div>
           <div>
-            <label className="block text-[10px] text-[var(--text-muted)] mb-1">Condição</label>
-            <select
+            <label className="block text-[11px] text-[var(--text-muted)] mb-1">Condição</label>
+            <Select
+              size="sm"
               value={alertType}
-              onChange={(e) => setAlertType(e.target.value as typeof alertType)}
-              className="px-2.5 py-1.5 text-xs border border-[var(--border)] rounded-[9px] bg-[var(--surface-2)] text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-            >
-              <option value="price_above">Subir acima de</option>
-              <option value="price_below">Cair abaixo de</option>
-            </select>
+              onChange={(v) => setAlertType(v as typeof alertType)}
+              options={[
+                { value: "price_above", label: "Subir acima de" },
+                { value: "price_below", label: "Cair abaixo de" },
+              ]}
+            />
           </div>
           <div>
-            <label className="block text-[10px] text-[var(--text-muted)] mb-1">Preço</label>
+            <label className="block text-[11px] text-[var(--text-muted)] mb-1">Preço</label>
             <input
               type="text"
               inputMode="decimal"
               value={threshold}
               onChange={(e) => setThreshold(e.target.value)}
               placeholder="0,00"
-              className="w-24 px-2.5 py-1.5 text-xs border border-[var(--border)] rounded-[9px] bg-[var(--surface-2)] text-[var(--text-primary)] font-mono focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+              className="w-24 px-2.5 py-1.5 text-xs border border-[var(--border)] rounded-[9px] bg-[var(--surface-2)] text-[var(--text-primary)] tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
             />
           </div>
           <Button type="submit" size="sm" loading={createMutation.isPending}>Criar</Button>
@@ -94,11 +96,11 @@ export function AlertsManager() {
               </Link>
               <span className="text-[var(--text-secondary)]">
                 {alert.alert_type === "price_above" ? "acima de" : "abaixo de"}{" "}
-                <span className="font-mono text-[var(--text-primary)]">
+                <span className="tabular-nums text-[var(--text-primary)]">
                   {Number(alert.threshold).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
                 </span>
               </span>
-              {alert.triggered_at && <span className="text-[10.5px]" style={{ color: "var(--warning)" }}>disparado</span>}
+              {alert.triggered_at && <span className="text-[11px]" style={{ color: "var(--warning)" }}>disparado</span>}
               <button
                 onClick={() => deleteMutation.mutate(alert.id)}
                 className="ml-auto text-[var(--text-muted)] hover:text-[var(--danger)]"

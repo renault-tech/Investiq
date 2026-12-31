@@ -134,7 +134,7 @@ export function TraderClient() {
           <WatchlistTable selected={selectedTicker} onSelect={setSelected} />
         </section>
 
-        <section className="col-span-9 border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up" style={{ animationDelay: ".05s" }}>
+        <section className="col-span-9 border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up" style={{ animationDelay: ".05s" }}>
           {!selectedTicker ? (
             <EmptyState icon={BarChart3} title="Selecione um ativo na watchlist" description="O gráfico e os indicadores aparecem aqui." />
           ) : (
@@ -143,7 +143,7 @@ export function TraderClient() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-lg font-semibold text-[var(--text-primary)]">{selectedTicker}</span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md" style={{ background: "var(--glow)", color: "var(--accent)" }}>AO VIVO</span>
+                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ background: "var(--glow)", color: "var(--accent)" }}>AO VIVO</span>
                   </div>
                   <div className="text-[11.5px] text-[var(--text-secondary)] mt-0.5">
                     {selectedItem ? `${selectedItem.name ?? selectedTicker} · ${selectedItem.asset_type ?? ""}` : selectedInstrument ? `${selectedInstrument.label} · mercado` : selectedTicker}
@@ -230,10 +230,10 @@ export function TraderClient() {
       )}
 
       <div className="responsive-grid-12 grid gap-[18px] mt-[18px]" style={{ gridTemplateColumns: "repeat(12,1fr)" }}>
-        <section className="col-span-4 border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
+        <section className="col-span-4 border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
           <div className="flex items-center justify-between mb-3">
             <div className="text-sm font-semibold text-[var(--text-primary)]">Radar de setups</div>
-            <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-md" style={{ background: "var(--glow)", color: "var(--accent)" }}>PRO</span>
+            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ background: "var(--glow)", color: "var(--accent)" }}>PRO</span>
           </div>
           {setups.length === 0 ? (
             <p className="text-[12px] text-[var(--text-muted)]">Sem sinais nos ativos da watchlist agora.</p>
@@ -244,12 +244,12 @@ export function TraderClient() {
                   <div className="flex items-center gap-2 text-[12.5px]">
                     <span className="font-semibold text-[var(--text-primary)]">{s.ticker}</span>
                     <span
-                      className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-md"
+                      className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md"
                       style={{ background: s.action === "buy" ? "var(--glow)" : "rgba(255,107,122,.14)", color: s.action === "buy" ? "var(--accent)" : "var(--danger)" }}
                     >
                       {s.label}
                     </span>
-                    <span className="ml-auto text-[10.5px] text-[var(--text-muted)]">força {s.strength.toFixed(1)}</span>
+                    <span className="ml-auto text-[11px] text-[var(--text-muted)]">força {s.strength.toFixed(1)}</span>
                   </div>
                   <p className="text-[11.5px] text-[var(--text-secondary)] mt-1">{s.detail}</p>
                 </div>
@@ -258,14 +258,14 @@ export function TraderClient() {
           )}
         </section>
 
-        <section className="col-span-4 border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
+        <section className="col-span-4 border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
           <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)] mb-3">
             <Bell size={15} /> Alertas de preço
           </div>
           <AlertsManager />
         </section>
 
-        <section className="col-span-4 border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
+        <section className="col-span-4 border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
           <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)] mb-1">
             <NotebookPen size={15} /> Diário de trades
           </div>
@@ -277,13 +277,13 @@ export function TraderClient() {
               {closedTrades.map((t) => (
                 <li key={t.key} className="flex items-center gap-2.5 text-[12.5px]">
                   <span
-                    className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0"
+                    className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0"
                     style={{ background: t.action === "buy" ? "var(--glow)" : "rgba(255,107,122,.14)", color: t.action === "buy" ? "var(--accent)" : "var(--danger)" }}
                   >
                     {t.action === "buy" ? "COMPRA" : "VENDA"}
                   </span>
                   <span className="font-medium text-[var(--text-primary)]">{t.ticker}</span>
-                  <span className="ml-auto font-mono tabular-nums" style={{ color: t.pnl >= 0 ? "var(--accent)" : "var(--danger)" }}>
+                  <span className="ml-auto tabular-nums" style={{ color: t.pnl >= 0 ? "var(--accent)" : "var(--danger)" }}>
                     {mask(`${t.pnl >= 0 ? "+" : "-"}${formatBRLExact(Math.abs(t.pnl))}`)}
                   </span>
                 </li>

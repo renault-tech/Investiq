@@ -5,6 +5,7 @@ import { Bell, Plus, Trash2 } from "lucide-react";
 import { useAlerts, useCreateAlert, useDeleteAlert, useUpdateAlert } from "@/hooks/useAlerts";
 import { formatBRL } from "@/components/charts/chartTheme";
 import { parseBRNumber } from "@/lib/number-format";
+import { Select } from "@/components/ui/Select";
 
 interface AssetAlertsProps {
   ticker: string;
@@ -32,7 +33,7 @@ export function AssetAlerts({ ticker }: AssetAlertsProps) {
   };
 
   return (
-    <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
+    <div className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
       <div className="flex items-center justify-between mb-3">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
           <Bell size={15} /> Alertas de preço
@@ -48,25 +49,26 @@ export function AssetAlerts({ ticker }: AssetAlertsProps) {
       {showForm && (
         <form onSubmit={handleCreate} className="flex items-end gap-2 mb-3 pb-3 border-b border-[var(--border)]">
           <div>
-            <label className="block text-[10px] text-[var(--text-muted)] mb-1">Condição</label>
-            <select
+            <label className="block text-[11px] text-[var(--text-muted)] mb-1">Condição</label>
+            <Select
+              size="sm"
               value={alertType}
-              onChange={(e) => setAlertType(e.target.value as typeof alertType)}
-              className="px-2 py-1.5 text-xs border border-[var(--border)] rounded-[9px] bg-[var(--surface-2)] text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-            >
-              <option value="price_above">Subir acima de</option>
-              <option value="price_below">Cair abaixo de</option>
-            </select>
+              onChange={(v) => setAlertType(v as typeof alertType)}
+              options={[
+                { value: "price_above", label: "Subir acima de" },
+                { value: "price_below", label: "Cair abaixo de" },
+              ]}
+            />
           </div>
           <div>
-            <label className="block text-[10px] text-[var(--text-muted)] mb-1">Preço (R$)</label>
+            <label className="block text-[11px] text-[var(--text-muted)] mb-1">Preço (R$)</label>
             <input
               type="text"
               inputMode="decimal"
               value={threshold}
               onChange={(e) => setThreshold(e.target.value)}
               placeholder="0,00"
-              className="w-24 px-2 py-1.5 text-xs border border-[var(--border)] rounded-[9px] bg-[var(--surface-2)] text-[var(--text-primary)] font-mono focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+              className="w-24 px-2 py-1.5 text-xs border border-[var(--border)] rounded-[9px] bg-[var(--surface-2)] text-[var(--text-primary)] tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
             />
           </div>
           <button
@@ -95,10 +97,10 @@ export function AssetAlerts({ ticker }: AssetAlertsProps) {
               />
               <span className="text-[var(--text-secondary)]">
                 {alert.alert_type === "price_above" ? "Acima de" : "Abaixo de"}{" "}
-                <span className="font-mono text-[var(--text-primary)]">{formatBRL(Number(alert.threshold))}</span>
+                <span className="tabular-nums text-[var(--text-primary)]">{formatBRL(Number(alert.threshold))}</span>
               </span>
               {alert.triggered_at && (
-                <span className="text-[10px] text-[var(--warning)]">disparado</span>
+                <span className="text-[11px] text-[var(--warning)]">disparado</span>
               )}
               <button
                 onClick={() => deleteMutation.mutate(alert.id)}

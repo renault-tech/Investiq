@@ -104,7 +104,7 @@ export default async function Home() {
           {FEATURES.map(({ icon: Icon, title, description }) => (
             <div
               key={title}
-              className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-5 shadow-sm dark:shadow-none"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-5 shadow-sm dark:shadow-none"
             >
               <Icon className="text-[var(--accent)] mb-3" size={22} />
               <h3 className="font-semibold text-[var(--text-primary)]">{title}</h3>

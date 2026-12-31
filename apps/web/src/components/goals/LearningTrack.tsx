@@ -55,7 +55,7 @@ export function LearningTrack({ bare = false }: { bare?: boolean } = {}) {
   const pct = hydrated ? Math.round((done.size / MODULES.length) * 100) : 0;
 
   return (
-    <section className={bare ? "" : "border border-[var(--border)] bg-[var(--surface)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}>
+    <section className={bare ? "" : "border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)] animate-rise-up"}>
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
           <GraduationCap size={16} className="text-[var(--accent)]" />
