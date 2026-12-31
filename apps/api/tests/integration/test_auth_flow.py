@@ -171,9 +171,11 @@ async def test_reusing_a_rotated_refresh_token_revokes_every_session(client, db_
     assert rotated.status_code == 200
     fresh = rotated.cookies.get("refresh_token")
 
-    # Reapresentar na hora é corrida entre abas: recusa, mas não derruba nada.
+    # Reapresentar na hora é recarregar a página ou outra aba: recebe o mesmo sucessor.
     client.cookies.set("refresh_token", stolen)
-    assert (await client.post("/auth/refresh")).status_code == 401
+    again = await client.post("/auth/refresh")
+    assert again.status_code == 200
+    assert again.cookies.get("refresh_token") == fresh
     client.cookies.set("refresh_token", fresh)
     still_ok = await client.post("/auth/refresh")
     assert still_ok.status_code == 200
@@ -207,3 +209,49 @@ async def test_api_responses_carry_security_headers(client):
     assert res.headers["x-content-type-options"] == "nosniff"
     assert res.headers["x-frame-options"] == "DENY"
     assert res.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.asyncio
+async def test_simultaneous_refreshes_keep_one_session(client):
+    import asyncio
+
+    email, password = unique_email(), "senhaSegura123"
+    await client.post("/auth/register", json={"email": email, "password": password})
+    _, token = await _login(client, email, password)
+    client.cookies.set("refresh_token", token)
+    both = await asyncio.gather(client.post("/auth/refresh"), client.post("/auth/refresh"))
+    assert [r.status_code for r in both] == [200, 200]
+    assert len({r.cookies.get("refresh_token") for r in both}) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_closed_session_cannot_be_revived_nor_sign_out_the_others(client, db_session):
+    """Um aparelho desconectado que volta a abrir o app recebe 401 e só. Antes
+    isso era lido como roubo e derrubava também quem o desconectou."""
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import update
+    from src.auth.models import RefreshToken
+    from src.auth.service import hash_token
+
+    email, password = unique_email(), "senhaSegura123"
+    await client.post("/auth/register", json={"email": email, "password": password})
+    _, old_phone = await _login(client, email, password)
+    access, laptop = await _login(client, email, password)
+
+    client.cookies.set("refresh_token", old_phone)
+    rotated = (await client.post("/auth/refresh")).cookies.get("refresh_token")
+    client.cookies.set("refresh_token", laptop)
+    res = await client.post("/auth/sessions/revoke-others", headers={"Authorization": f"Bearer {access}"})
+    assert res.status_code == 200, res.text
+
+    # Nem o token encerrado, nem o anterior a ele, dentro ou fora da janela.
+    for token in (rotated, old_phone):
+        client.cookies.set("refresh_token", token)
+        assert (await client.post("/auth/refresh")).status_code == 401
+    await db_session.execute(update(RefreshToken).where(RefreshToken.token_hash == hash_token(rotated))
+                             .values(revoked_at=datetime.now(timezone.utc) - timedelta(hours=1)))
+    await db_session.commit()
+    client.cookies.set("refresh_token", rotated)
+    assert (await client.post("/auth/refresh")).status_code == 401
+    client.cookies.set("refresh_token", laptop)
+    assert (await client.post("/auth/refresh")).status_code == 200

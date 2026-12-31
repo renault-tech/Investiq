@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import hmac
 import logging
 import secrets
 import uuid
@@ -170,61 +172,75 @@ async def refresh_access_token(
     sessions list accurate if a session is ever refreshed from a different
     network/browser than it started on.
     """
-    token_hash = hash_token(raw_refresh_token)
-    result = await db.execute(
-        select(RefreshToken).where(
-            RefreshToken.token_hash == token_hash,
-            RefreshToken.revoked_at.is_(None),
-            RefreshToken.expires_at > datetime.now(timezone.utc),
-        )
-    )
-    rt = result.scalar_one_or_none()
-    if not rt:
-        await _handle_possible_token_reuse(token_hash, db)
+    now = datetime.now(timezone.utc)
+    rt = await _refresh_token_row(raw_refresh_token, db, lock=True)
+    if rt is None or _aware(rt.expires_at) <= now:
         raise UnauthorizedError("Invalid or expired refresh token")
+    new_raw = _next_refresh_token(raw_refresh_token)
+    if rt.revoked_at is not None:
+        new_raw = await _replay_rotation(rt, new_raw, now, db)
 
-    rt.revoked_at = datetime.now(timezone.utc)
-    user_result = await db.execute(select(User).where(User.id == rt.user_id))
-    user = user_result.scalar_one_or_none()
+    user = (await db.execute(select(User).where(User.id == rt.user_id))).scalar_one_or_none()
     if not user or not user.is_active:
         raise UnauthorizedError("User not found or disabled")
 
-    new_access = create_access_token(str(user.id), user.email, user.role)
-    new_raw_refresh = secrets.token_urlsafe(64)
-    new_rt = RefreshToken(
-        id=uuid.uuid4(),
-        user_id=user.id,
-        token_hash=hash_token(new_raw_refresh),
-        device_info=parse_device_label(user_agent),
-        ip_address=ip_address,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
-    )
-    db.add(new_rt)
+    if rt.revoked_at is None:
+        rt.revoked_at = now
+        db.add(RefreshToken(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            token_hash=hash_token(new_raw),
+            device_info=parse_device_label(user_agent),
+            ip_address=ip_address,
+            expires_at=now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        ))
     await db.commit()
-    return new_access, new_raw_refresh
+    return create_access_token(str(user.id), user.email, user.role), new_raw
 
 
-# Duas abas renovando ao mesmo tempo mandam o MESMO token: a segunda chega
-# depois de a primeira já tê-lo girado. Isso é corrida legítima, não roubo —
-# só tratamos como reuso o que chega bem depois da rotação.
+# Recarregar a página no meio da renovação perde a resposta com o cookie novo,
+# e duas abas podem renovar juntas: nos dois casos o MESMO token chega de novo
+# logo depois de girado. Dentro desta janela ele recebe o mesmo sucessor.
 _REUSE_GRACE = timedelta(seconds=60)
 
 
-async def _handle_possible_token_reuse(token_hash: str, db: AsyncSession) -> None:
-    """Refresh token já girado sendo apresentado de novo = alguém guardou uma
-    cópia (cookie roubado). Não dá para saber quem é o dono legítimo, então
-    todas as sessões do usuário caem e ele entra de novo com a senha."""
-    result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
-    old = result.scalar_one_or_none()
-    if old is None or old.revoked_at is None:
-        return
-    now = datetime.now(timezone.utc)
-    revoked_at = old.revoked_at if old.revoked_at.tzinfo else old.revoked_at.replace(tzinfo=timezone.utc)
-    if now - revoked_at <= _REUSE_GRACE:
-        return
-    logger.warning("Refresh token reuse detected for user_id=%s — revoking all sessions", old.user_id)
-    await _revoke_all_sessions(old.user_id, db)
-    await db.commit()
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _next_refresh_token(raw: str) -> str:
+    """Sucessor calculado a partir do token atual e de um segredo do servidor.
+    Repetir o pedido chega ao mesmo valor sem precisar guardar o token, e a
+    linha do sucessor diz se o antigo foi girado ou encerrado (saiu, trocou a
+    senha, sessão removida): só o girado tem sucessor."""
+    digest = hmac.new(settings.JWT_PRIVATE_KEY.encode(), b"refresh:" + raw.encode(), hashlib.sha512).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+async def _refresh_token_row(raw: str, db: AsyncSession, *, lock: bool = False) -> RefreshToken | None:
+    query = select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw))
+    return (await db.execute(query.with_for_update() if lock else query)).scalar_one_or_none()
+
+
+async def _replay_rotation(old: RefreshToken, next_raw: str, now: datetime, db: AsyncSession) -> str:
+    """Token já revogado reapresentado. Devolve o sucessor ainda ativo quando é
+    só uma repetição. Bem depois da rotação, alguém guardou uma cópia: não dá
+    para saber quem é o dono, então todas as sessões caem e a pessoa entra de
+    novo com a senha."""
+    successor = await _refresh_token_row(next_raw, db)
+    if successor is None:
+        raise UnauthorizedError("Invalid or expired refresh token")
+    if now - _aware(old.revoked_at) > _REUSE_GRACE:
+        logger.warning("Refresh token reuse detected for user_id=%s, revoking all sessions", old.user_id)
+        await _revoke_all_sessions(old.user_id, db)
+        await db.commit()
+        raise UnauthorizedError("Invalid or expired refresh token")
+    while successor is not None and successor.revoked_at is not None:
+        next_raw = _next_refresh_token(next_raw)
+        successor = await _refresh_token_row(next_raw, db)
+    if successor is None:
+        raise UnauthorizedError("Invalid or expired refresh token")
+    return next_raw
 
 
 async def _revoke_all_sessions(
