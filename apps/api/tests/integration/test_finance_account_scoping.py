@@ -2,15 +2,15 @@
 só a listagem de transações e a projeção respeitavam account_id/holder;
 resumo e análises ignoravam por completo, então clicar numa carteira não
 mudava nada além da tabela."""
-from datetime import datetime, timezone
 
 import pytest
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
 def _iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return clock.now().isoformat()
 
 
 async def _account(client, headers, name: str, **extra) -> dict:
@@ -30,7 +30,7 @@ async def test_summary_scoped_by_account_id_only_counts_that_account(client):
     category_id = await _expense_category(client, headers)
     nubank = await _account(client, headers, "Nubank")
     itau = await _account(client, headers, "Itaú")
-    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    month = clock.now().strftime("%Y-%m")
 
     await client.post("/finance/transactions", headers=headers, json={
         "transaction_type": "expense", "amount": 100, "category_id": category_id,
@@ -61,7 +61,7 @@ async def test_summary_scoped_by_holder_groups_accounts(client):
     category_id = await _expense_category(client, headers)
     mine = await _account(client, headers, "Nubank Eu", holder="Eu")
     moms = await _account(client, headers, "Nubank Mãe", holder="Mãe")
-    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    month = clock.now().strftime("%Y-%m")
 
     await client.post("/finance/transactions", headers=headers, json={
         "transaction_type": "expense", "amount": 60, "category_id": category_id,

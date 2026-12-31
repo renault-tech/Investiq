@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from src.shared import clock
 from src.cards import ledger
 from src.cards.models import CardInvoice, CreditCard
 from src.finance import service as finance_service
@@ -36,7 +37,7 @@ _NO_DUE_DATE = 10_000
 
 
 async def get_action_center(user_id: uuid.UUID, db: AsyncSession) -> dict:
-    today = date.today()
+    today = clock.today()
     items = []
 
     # 1. Contas a pagar em aberto, vencidas ou vencendo em até DUE_SOON_DAYS.

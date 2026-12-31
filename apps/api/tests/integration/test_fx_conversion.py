@@ -7,11 +7,11 @@ _get_or_create_asset both hardcoded new assets to currency="BRL" regardless
 of ticker — so even fixing the conversion math would have stayed dead code
 for a freshly-added US ticker. Both are fixed together here.
 """
-from datetime import date, timezone
 
 import pytest
 from sqlalchemy import select
 
+from src.shared import clock
 from src.market_data.base import is_b3_ticker
 from src.portfolio import service
 from src.portfolio.models import Asset, FxRate
@@ -93,7 +93,7 @@ async def test_summary_converts_usd_market_value_to_brl(client, db_session, monk
     # and seed today's USD->BRL rate (normally populated by fx_updater).
     asset = (await db_session.execute(select(Asset).where(Asset.ticker == "AAPL"))).scalar_one()
     asset.last_price = 120  # today's price moved from $100 -> $120
-    db_session.add(FxRate(from_currency="USD", to_currency="BRL", rate=5.50, date=date.today()))
+    db_session.add(FxRate(from_currency="USD", to_currency="BRL", rate=5.50, date=clock.today()))
     await db_session.commit()
 
     summary = await client.get(f"/portfolios/{portfolio_id}/summary", headers=headers)

@@ -7,3 +7,5 @@ class OnboardingStatusResponse(AppModel):
     has_transaction: bool
     has_finance_transaction: bool
     has_goal: bool
+    has_account: bool
+    has_card: bool

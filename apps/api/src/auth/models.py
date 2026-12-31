@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Text, Boolean, TIMESTAMP, ForeignKey, func, Numeric
+from sqlalchemy import BigInteger, Column, Text, Boolean, TIMESTAMP, ForeignKey, func, Numeric
 from sqlalchemy.dialects.postgresql import UUID
 from src.database import Base
 
@@ -16,6 +16,12 @@ class User(Base):
     is_verified = Column(Boolean, nullable=False, default=False)
     plan = Column(Text, nullable=False, default="free")
     plan_expires_at = Column(TIMESTAMP(timezone=True))
+    # Segredo do autenticador, cifrado. Só vale com totp_enabled_at preenchido:
+    # antes disso é um cadastro começado e não confirmado.
+    totp_secret = Column(Text)
+    totp_enabled_at = Column(TIMESTAMP(timezone=True))
+    totp_last_step = Column(BigInteger)
+    recovery_codes = Column(Text)  # JSON com os hashes ainda não usados
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
     updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
 

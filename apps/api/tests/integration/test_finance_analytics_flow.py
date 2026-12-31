@@ -1,9 +1,10 @@
 """Integration: burn rate, taxa de poupança, fôlego e tendência por categoria."""
-from datetime import datetime, timezone
+from datetime import datetime
 
 import pytest
 from dateutil.relativedelta import relativedelta
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
@@ -37,7 +38,7 @@ async def _income(client, headers, amount: float, when: datetime):
 @pytest.mark.asyncio
 async def test_burn_rate_averages_the_last_three_closed_months(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
 
     for i, amount in [(1, 300), (2, 300), (3, 300)]:
         await _expense(client, headers, amount, _month_start(now) - relativedelta(months=i))
@@ -51,7 +52,7 @@ async def test_burn_rate_averages_the_last_three_closed_months(client):
 @pytest.mark.asyncio
 async def test_savings_rate_reflects_income_minus_expense_over_income(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
 
     await _income(client, headers, 1000, now)
     await _expense(client, headers, 700, now)
@@ -66,7 +67,7 @@ async def test_savings_rate_reflects_income_minus_expense_over_income(client):
 @pytest.mark.asyncio
 async def test_savings_rate_is_null_when_there_is_no_income(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     await _expense(client, headers, 50, now)
 
     analytics = (await client.get("/finance/analytics?months=3", headers=headers)).json()
@@ -77,7 +78,7 @@ async def test_savings_rate_is_null_when_there_is_no_income(client):
 @pytest.mark.asyncio
 async def test_runway_divides_consolidated_balance_by_burn_rate(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     await client.post("/finance/accounts", json={"name": "Conta", "opening_balance": 3000}, headers=headers)
 
     for i in (1, 2, 3):
@@ -99,7 +100,7 @@ async def test_runway_is_null_when_burn_rate_is_zero(client):
 @pytest.mark.asyncio
 async def test_category_trend_flags_a_spike_above_the_six_month_median(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     categories = (await client.get("/finance/categories", headers=headers)).json()
     category_id = next(c["id"] for c in categories if c["category_type"] == "expense")
 
@@ -119,7 +120,7 @@ async def test_category_trend_flags_a_spike_above_the_six_month_median(client):
 @pytest.mark.asyncio
 async def test_category_matrix_lines_up_with_the_months_axis(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     categories = (await client.get("/finance/categories", headers=headers)).json()
     category_id = next(c["id"] for c in categories if c["category_type"] == "expense")
 
@@ -136,7 +137,7 @@ async def test_category_matrix_lines_up_with_the_months_axis(client):
 async def test_analytics_isolated_per_user(client):
     a = await register_and_login(client)
     b = await register_and_login(client)
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     await _expense(client, a["headers"], 500, now)
 
     analytics_b = (await client.get("/finance/analytics?months=3", headers=b["headers"])).json()

@@ -26,6 +26,7 @@ from src.finance.models import FinanceCategory, FinancialTransaction
 from src.finance.account_models import BankAccount
 from src.finance.budget_models import FinanceBudget
 from src.finance.goal_models import FinanceGoal, FinanceGoalContribution
+from src.shared import clock
 from src.shared.exceptions import NotFoundError, ConflictError, ValidationError
 from src.shared.fx import get_fx_rates_to_brl
 from src.cards import billing
@@ -58,6 +59,15 @@ DEFAULT_CATEGORIES: list[tuple[str, str, str, str]] = [
 ]
 
 
+_NEEDS = {"Mercado", "Moradia", "Transporte", "Saúde", "Educação", "Impostos e taxas"}
+
+
+def _default_budget_group(name: str, category_type: str) -> Optional[str]:
+    if category_type != "expense" or name == "Outros":
+        return None
+    return "needs" if name in _NEEDS else "wants"
+
+
 # ---------------------------------------------------------------------------
 # Categories
 # ---------------------------------------------------------------------------
@@ -72,6 +82,7 @@ async def ensure_default_categories(user_id: uuid.UUID, db: AsyncSession) -> Non
     for name, cat_type, color, icon in DEFAULT_CATEGORIES:
         db.add(FinanceCategory(
             user_id=user_id, name=name, category_type=cat_type, color=color, icon=icon,
+            budget_group=_default_budget_group(name, cat_type),
         ))
     await db.commit()
 
@@ -125,7 +136,7 @@ async def _account_balances(user_id: uuid.UUID, db: AsyncSession) -> dict[uuid.U
                 or_(txn.bank_account_id == BankAccount.id, txn.to_bank_account_id == BankAccount.id),
                 txn.deleted_at.is_(None),
                 txn.is_paid.is_(True),
-                _money_moved_at() <= sa_func.now(),
+                _money_moved_at() <= clock.end_of_today(),
             ),
         )
         .where(BankAccount.user_id == user_id)
@@ -176,7 +187,7 @@ async def settled_recurrences(
     if not templates:
         return []
     skip = await _materialized_dates([t.id for t in templates], user_id, db)
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     out = []
     for template in templates:
@@ -292,7 +303,7 @@ async def adjust_account_balance(
     current = (await _account_balances(user_id, db))[account.id]
     diff = (target - current).quantize(_CENT)
     if diff != _ZERO:
-        now = datetime.now(timezone.utc)
+        now = clock.now()
         db.add(FinancialTransaction(
             user_id=user_id, transaction_type="transfer", amount=abs(diff), amount_brl=abs(diff),
             bank_account_id=None if diff > 0 else account.id,
@@ -315,7 +326,7 @@ async def get_account_statement(
     inclusive as faturas de cartão que esta conta costuma pagar."""
     account = await _validate_account(account_id, user_id, db)
     start, end = _month_bounds(month)
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     moved_at = _money_moved_at()
 
     rows = (await db.execute(
@@ -327,7 +338,7 @@ async def get_account_statement(
             FinancialTransaction.is_paid.is_(True),
             or_(FinancialTransaction.bank_account_id == account_id,
                 FinancialTransaction.to_bank_account_id == account_id),
-            moved_at <= min(end, now),
+            moved_at <= min(end, clock.end_of_today()),
         )
     )).all()
     movements = [(moved, _txn_to_dict(txn), _effect_on(txn, account_id)) for txn, moved in rows]
@@ -405,6 +416,7 @@ async def archive_account(account_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSe
 async def create_category(
     user_id: uuid.UUID, name: str, category_type: str,
     color: Optional[str], icon: Optional[str], db: AsyncSession,
+    budget_group: Optional[str] = None,
 ) -> FinanceCategory:
     existing = await db.execute(
         select(FinanceCategory).where(
@@ -417,6 +429,7 @@ async def create_category(
         raise ConflictError(f"Categoria '{name}' já existe")
     category = FinanceCategory(
         user_id=user_id, name=name, category_type=category_type, color=color, icon=icon,
+        budget_group=budget_group,
     )
     db.add(category)
     await db.commit()
@@ -441,7 +454,8 @@ async def update_category(
 ) -> FinanceCategory:
     category = await _get_category(category_id, user_id, db)
     for field, value in updates.items():
-        if value is not None:
+        # null explícito tira a categoria da regra 50/30/20; nos demais, ignora.
+        if value is not None or field == "budget_group":
             setattr(category, field, value)
     await db.commit()
     await db.refresh(category)
@@ -486,7 +500,7 @@ def _txn_to_dict(
         # valor de "previsto" para "executado". Antes, qualquer ocorrência
         # cujo vencimento já tinha passado, mesmo dentro do mês corrente,
         # chegava "paga" sem ninguém ter pago, com seta de desfazer.
-        now = datetime.now(timezone.utc)
+        now = clock.now()
         due_aware = due if due.tzinfo else due.replace(tzinfo=timezone.utc)
         is_paid = (due_aware.year, due_aware.month) < (now.year, now.month)
         paid_at = None
@@ -618,6 +632,18 @@ def _search_condition(search: str, user_id: uuid.UUID):
     return or_(*conditions)
 
 
+def _window(date_from: Optional[datetime], date_to: Optional[datetime]) -> tuple[Optional[datetime], Optional[datetime]]:
+    """Datas sem fuso são UTC, como o resto do banco. "Até 31/12", sem hora,
+    inclui o dia 31 inteiro."""
+    if date_from is not None and date_from.tzinfo is None:
+        date_from = date_from.replace(tzinfo=timezone.utc)
+    if date_to is not None and date_to.tzinfo is None:
+        if date_to.time() == datetime.min.time():
+            date_to += timedelta(days=1, microseconds=-1)
+        date_to = date_to.replace(tzinfo=timezone.utc)
+    return date_from, date_to
+
+
 async def list_transactions(
     user_id: uuid.UUID,
     db: AsyncSession,
@@ -632,10 +658,13 @@ async def list_transactions(
     holder: Optional[str] = None,
     credit_card_id: Optional[uuid.UUID] = None,
     cards_only: bool = False,
+    paid: Optional[bool] = None,
+    ascending: bool = False,
     page: int = 1,
     per_page: int = 50,
 ) -> dict:
     """Filtered listing; expands recurring templates virtually inside the window."""
+    date_from, date_to = _window(date_from, date_to)
     query = (
         select(FinancialTransaction)
         .options(*_txn_relations())
@@ -746,13 +775,23 @@ async def list_transactions(
 
     if tag:
         items = [item for item in items if tag in item["tags"]]
+    if paid is not None:
+        # Só aqui, não na consulta: a ocorrência virtual nasce pendente mesmo
+        # quando o primeiro mês da série já foi pago.
+        items = [item for item in items if item["is_paid"] == paid]
 
-    items.sort(key=lambda item: item["due_date"], reverse=True)
+    items.sort(key=lambda item: item["due_date"], reverse=not ascending)
     total = len(items)
     start = (page - 1) * per_page
+
+    def sum_of(kind: str) -> Decimal:
+        return sum((i["amount_brl"] for i in items if i["transaction_type"] == kind), _ZERO)
+
     return {
         "items": items[start:start + per_page],
         "total": total,
+        "income_total": sum_of("income"),
+        "expense_total": sum_of("expense"),
         "page": page,
         "per_page": per_page,
     }
@@ -805,7 +844,7 @@ def _card_purchase_paid(month: date) -> bool:
     """Compra de fatura de mês já encerrado nasce paga (estimativa, sem
     `paid_at`), igual às recorrências: quem cadastra o histórico não vai
     "pagar" fatura por fatura do ano passado."""
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     return (month.year, month.month) < (now.year, now.month)
 
 
@@ -854,7 +893,7 @@ async def create_transaction(user_id: uuid.UUID, data: dict, db: AsyncSession) -
     base_due = data.get("due_date") or base_date
     if base_due.tzinfo is None:
         base_due = base_due.replace(tzinfo=timezone.utc)
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     source = data.get("source") or ("installment" if count > 1 else "manual")
 
     created: list[FinancialTransaction] = []
@@ -866,7 +905,9 @@ async def create_transaction(user_id: uuid.UUID, data: dict, db: AsyncSession) -
         # Vencimento no futuro fica pendente até o botão "Pagar" (ou o
         # worker de vencimento, no dia certo) confirmar — nunca marcado
         # pago sozinho só porque a linha foi criada.
-        paid = due <= now
+        paid = due <= clock.end_of_today()
+        if index == 0 and data.get("is_paid") is not None:
+            paid = data["is_paid"]
         launched = base_date + relativedelta(months=index)
         invoice_month = None
         if card:
@@ -1051,7 +1092,7 @@ async def _reschedule_card_purchase(
             txn.invoice_month = None
             if "due_date" not in updates:
                 txn.due_date = txn.transaction_date
-            txn.is_paid = txn.due_date <= datetime.now(timezone.utc)
+            txn.is_paid = txn.due_date <= clock.end_of_today()
         return
     if not ({"credit_card_id", "transaction_date", "invoice_month"} & updates.keys()):
         return
@@ -1117,6 +1158,7 @@ async def update_transaction(
         updates["bank_account_id"] = None
     elif updates.get("bank_account_id") and txn.credit_card_id and txn.transaction_type != "transfer":
         updates["credit_card_id"] = None  # passou do cartão para a conta
+    paid = updates.pop("is_paid", None)
     for field, value in updates.items():
         # O router só repassa o que veio no corpo: null explícito nestes
         # campos é "tirar a categoria/conta", que antes era ignorado.
@@ -1130,6 +1172,8 @@ async def update_transaction(
         else:
             setattr(txn, field, value)
     await _reschedule_card_purchase(txn, updates, user_id, db)
+    if paid is not None and txn.credit_card_id is None and paid != txn.is_paid:
+        txn.is_paid, txn.paid_at = paid, clock.now() if paid else None
     # amount_brl é o que toda agregação soma; deixá-lo defasado após uma
     # edição de valor faria os totais divergirem do extrato em silêncio.
     txn.amount_brl = txn.amount * (txn.fx_rate or _ONE)
@@ -1160,7 +1204,7 @@ async def mark_transaction_paid(txn_id: str, user_id: uuid.UUID, db: AsyncSessio
         raise ValidationError("Compra no cartão é quitada ao pagar a fatura")
     if not txn.is_paid:
         txn.is_paid = True
-        txn.paid_at = datetime.now(timezone.utc)
+        txn.paid_at = clock.now()
         await db.commit()
         await db.refresh(txn, attribute_names=["category", "bank_account", "to_bank_account", "credit_card"])
     return _txn_to_dict(txn)
@@ -1213,6 +1257,15 @@ async def delete_transaction(
         template = await _get_transaction(txn.recurring_parent_id, user_id, db)
         return await _delete_series(
             template, user_id, db, since=None if scope == "all" else txn.recurring_occurrence_date)
+    if txn.is_recurring and scope != "one":
+        # Primeiro mês da série: "este e os próximos" já é a série inteira.
+        return await _delete_series(txn, user_id, db)
+
+    if txn.source == "invoice_payment":
+        # Apagar o pagamento reabre a fatura: quem sabe fazer isso é o cartão.
+        from src.cards.ledger import undo_payment
+        await undo_payment(txn.id, user_id, db)
+        return 1
 
     if scope == "one" or not txn.installment_group_id:
         txn.deleted_at = now
@@ -1235,8 +1288,34 @@ async def delete_transaction(
     return len(rows)
 
 
+async def restore_transaction(txn_id: str, user_id: uuid.UUID, db: AsyncSession) -> None:
+    """Desfaz a exclusão de UM lançamento (o "Desfazer" do aviso).
+
+    Uma ocorrência recorrente ainda virtual, ao ser excluída, deixa uma linha
+    apagada marcando que aquele mês não existe: desfazer é remover a marca, e a
+    ocorrência volta a ser calculada como antes."""
+    row_id, occurrence_date = _parse_txn_id(txn_id)
+    query = select(FinancialTransaction).where(
+        FinancialTransaction.user_id == user_id, FinancialTransaction.deleted_at.is_not(None))
+    if occurrence_date:
+        query = query.where(
+            FinancialTransaction.recurring_parent_id == row_id,
+            FinancialTransaction.recurring_occurrence_date == occurrence_date,
+        )
+    else:
+        query = query.where(FinancialTransaction.id == row_id)
+    row = (await db.execute(query)).scalars().first()
+    if row is None or row.source == "invoice_payment":
+        raise NotFoundError("Lançamento não encontrado")
+    if occurrence_date:
+        await db.delete(row)
+    else:
+        row.deleted_at = None
+    await db.commit()
+
+
 async def _delete_series(
-    template: FinancialTransaction, user_id: uuid.UUID, db: AsyncSession, *, since: Optional[date]
+    template: FinancialTransaction, user_id: uuid.UUID, db: AsyncSession, *, since: Optional[date] = None
 ) -> int:
     """Apaga a recorrência toda (`since=None`) ou de uma data em diante."""
     now = datetime.now(timezone.utc)
@@ -1310,6 +1389,8 @@ async def get_summary(
         return (current_val - prev_val) / prev_val
 
     # expenses by category (current month)
+    groups = dict((await db.execute(
+        select(FinanceCategory.id, FinanceCategory.budget_group).where(FinanceCategory.user_id == user_id))).all())
     by_cat: dict[str, dict] = {}
     for item in current:
         if item["transaction_type"] != "expense":
@@ -1320,6 +1401,7 @@ async def get_summary(
                 "category_id": item["category_id"],
                 "category_name": item["category_name"] or "Sem categoria",
                 "category_color": item["category_color"],
+                "budget_group": groups.get(item["category_id"]),
                 "value": _ZERO,
             }
         by_cat[key]["value"] += item["amount_brl"]
@@ -1453,7 +1535,7 @@ async def list_budgets(
     )
     result = await db.execute(query)
     rows = result.all()
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     start, end = _month_bounds(f"{now.year:04d}-{now.month:02d}")
     # Uma única listagem do mês para todos os orçamentos, em vez de uma
     # query por orçamento — e reaproveita expand_recurring, então enxerga

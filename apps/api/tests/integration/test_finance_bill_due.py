@@ -4,10 +4,11 @@ botão "Pagar".
 O worker que notificava no vencimento (bill_due_checker) foi removido: quem
 mostra conta vencendo agora é a Central de Ações (GET /actions), e ter as
 duas coisas deixava a mesma conta em dois dropdowns vizinhos do TopBar."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import pytest
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
@@ -19,7 +20,7 @@ def _iso(dt: datetime) -> str:
 async def test_transaction_without_due_date_is_paid_immediately(client):
     session = await register_and_login(client)
     headers = session["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
 
     res = await client.post(
         "/finance/transactions",
@@ -41,7 +42,7 @@ async def test_transaction_without_due_date_is_paid_immediately(client):
 async def test_future_due_date_starts_unpaid_until_pay_endpoint(client):
     session = await register_and_login(client)
     headers = session["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     future = now + timedelta(days=10)
 
     created = await client.post(
@@ -116,7 +117,7 @@ async def test_future_recurring_occurrence_starts_unpaid_and_pay_confirms_it(cli
     ela sempre chegava is_paid=True (fantasma), sem jeito de marcar."""
     session = await register_and_login(client)
     headers = session["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     # Dia fixo (não "hoje - N dias"): um aniversário em 29/30/31 pode cair
     # num mês sem esse dia e pular a ocorrência que o teste espera existir.
     anchor = (now - timedelta(days=60)).replace(day=10)
@@ -169,7 +170,7 @@ async def test_recurring_occurrence_in_the_current_month_stays_pending_until_pai
     futuros esperam o "Pagar" (antes vinham pagos, com seta de desfazer)."""
     session = await register_and_login(client)
     headers = session["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     first_of_month = now.replace(day=1, hour=12, minute=0, second=0, microsecond=0)
     # Série ancorada dois meses atrás, dia 1: a ocorrência do mês corrente cai
     # no dia 1 — sempre dentro do mês, sem o problema de dia 29/30/31.
@@ -206,7 +207,7 @@ async def test_past_recurring_occurrence_defaults_to_paid_without_materializing(
     a lista —, mas continua sendo possível corrigir com "Desfazer"."""
     session = await register_and_login(client)
     headers = session["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     anchor = (now - timedelta(days=95)).replace(day=10)  # dia fixo: evita mês sem dia 29/30/31 sumir uma ocorrência
 
     await client.post(
@@ -240,7 +241,7 @@ async def test_unpay_reverts_a_confirmed_transaction(client):
         "/finance/transactions",
         json={
             "transaction_type": "expense", "amount": 40, "description": "Mercado",
-            "transaction_date": _iso(datetime.now(timezone.utc)),
+            "transaction_date": _iso(clock.now()),
         },
         headers=headers,
     )
@@ -265,7 +266,7 @@ async def test_unpay_a_past_recurring_occurrence_materializes_it_unpaid(client):
     só recusar por ela ainda não ter linha própria."""
     session = await register_and_login(client)
     headers = session["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     anchor = (now - timedelta(days=95)).replace(day=10)  # dia fixo: evita mês sem dia 29/30/31 sumir uma ocorrência
 
     await client.post(

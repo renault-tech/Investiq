@@ -17,6 +17,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.shared import clock
 from src.cards import billing
 from src.cards.models import CardInvoice, CreditCard
 from src.finance import service as finance
@@ -31,10 +32,6 @@ _PAST_MONTHS = 12
 _FUTURE_MONTHS = 24
 # Horizonte do "quanto já está comprometido" mostrado na tela.
 _UPCOMING_MONTHS = 6
-
-
-def _today() -> date:
-    return datetime.now(timezone.utc).date()
 
 
 def _signed(item: dict) -> Decimal:
@@ -100,7 +97,7 @@ async def _user_cards(user_id: uuid.UUID, db: AsyncSession) -> list[CreditCard]:
 async def get_overview(user_id: uuid.UUID, db: AsyncSession) -> list[dict]:
     """Uma linha por cartão: fatura aberta, a que está para pagar, limite e as
     próximas. Uma consulta só para todos os cartões."""
-    today = _today()
+    today = clock.today()
     cards = await _user_cards(user_id, db)
     if not cards:
         return []
@@ -138,7 +135,7 @@ def parse_month(month: str) -> date:
 
 async def get_invoice(card_id: uuid.UUID, month: date, user_id: uuid.UUID, db: AsyncSession) -> dict:
     card = await finance._validate_card(card_id, user_id, db)
-    today = _today()
+    today = clock.today()
     items = (await _entries_by_invoice(user_id, db, today, card_id=card_id)).get((card_id, month), [])
     purchases = [i for i in items if i["transaction_type"] != "transfer"]
     by_category: dict = {}
@@ -176,8 +173,8 @@ async def pay_invoice(
     value = (amount or invoice["remaining"]).quantize(_CENT)
     if value > invoice["remaining"]:
         raise ValidationError(f"O valor em aberto é R$ {invoice['remaining']}")
-    moment = _at_noon(paid_on) if paid_on else datetime.now(timezone.utc)
-    if moment.date() > _today():
+    moment = _at_noon(paid_on or clock.today())
+    if moment.date() > clock.today():
         raise ValidationError("A data do pagamento não pode ser futura")
     db.add(FinancialTransaction(
         user_id=user_id, transaction_type="transfer", amount=value, amount_brl=value,
@@ -212,7 +209,7 @@ async def _settle(card: CreditCard, month: date, user_id: uuid.UUID, db: AsyncSe
     (e a assinatura projetada vira linha própria, senão ela voltaria a contar
     como pendente); reaberta, só as que este fluxo marcou voltam atrás."""
     invoice = await get_invoice(card.id, month, user_id, db)
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     if invoice["remaining"] <= _ZERO and invoice["payments"]:
         for item in invoice["entries"]:
             if item["is_virtual"] and not item["is_paid"]:
@@ -238,7 +235,7 @@ async def invoices_to_pay_from(
     cards = [c for c in await _user_cards(user_id, db) if c.payment_account_id == account_id]
     if not cards:
         return []
-    today = _today()
+    today = clock.today()
     grouped = await _entries_by_invoice(user_id, db, today)
     out = []
     for card in cards:
@@ -263,7 +260,7 @@ async def partial_payments_by_month(
     cards = {c.id: c for c in (await db.execute(query)).scalars().all()}
     if not cards:
         return {}
-    today = _today()
+    today = clock.today()
     out: dict[tuple[uuid.UUID, str], Decimal] = {}
     for (card_id, month), items in (await _entries_by_invoice(user_id, db, today)).items():
         paid = sum((i["amount_brl"] for i in items if i["transaction_type"] == "transfer"), _ZERO)

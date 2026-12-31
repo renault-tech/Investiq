@@ -13,17 +13,22 @@ from src.shared.schema_base import AppModel as BaseModel
 # Categories
 # ---------------------------------------------------------------------------
 
+BudgetGroup = Literal["needs", "wants", "savings"]
+
+
 class CategoryCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     category_type: Literal["income", "expense"]
     color: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
     icon: Optional[str] = Field(None, max_length=50)
+    budget_group: Optional[BudgetGroup] = None
 
 
 class CategoryUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     color: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
     icon: Optional[str] = Field(None, max_length=50)
+    budget_group: Optional[BudgetGroup] = None
     is_active: Optional[bool] = None
 
 
@@ -33,6 +38,7 @@ class CategoryResponse(BaseModel):
     category_type: str
     color: Optional[str]
     icon: Optional[str]
+    budget_group: Optional[str] = None
     is_active: bool
 
     model_config = {"from_attributes": True}
@@ -61,6 +67,9 @@ class TransactionCreate(BaseModel):
     # Parcelamento: N>1 materializa N lançamentos mensais a partir da data.
     # `amount` é o total da compra, não o valor da parcela.
     installments: int = Field(default=1, ge=1, le=120)
+    # Ausente = decide pela data (vencimento passado nasce pago). Só vale fora
+    # do cartão, onde quem quita a compra é o pagamento da fatura.
+    is_paid: Optional[bool] = None
     tags: list[str] = Field(default_factory=list)
 
 
@@ -78,6 +87,7 @@ class TransactionUpdate(BaseModel):
     transaction_date: Optional[datetime] = None
     due_date: Optional[datetime] = None
     recurrence_rule: Optional[str] = Field(None, max_length=100)
+    is_paid: Optional[bool] = None
     tags: Optional[list[str]] = None
 
 
@@ -115,6 +125,9 @@ class TransactionResponse(BaseModel):
 class TransactionListResponse(BaseModel):
     items: list[TransactionResponse]
     total: int
+    # Somas do filtro inteiro, não só da página.
+    income_total: Decimal = Decimal("0")
+    expense_total: Decimal = Decimal("0")
     page: int
     per_page: int
 
@@ -127,6 +140,7 @@ class CategorySummary(BaseModel):
     category_id: Optional[uuid.UUID]
     category_name: str
     category_color: Optional[str]
+    budget_group: Optional[str] = None
     value: Decimal
     pct: Decimal
 

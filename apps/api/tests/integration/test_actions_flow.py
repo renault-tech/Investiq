@@ -1,14 +1,15 @@
 """Integration: Central de Ações — inbox agregado e priorizado."""
 from dateutil.relativedelta import relativedelta
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
 def _iso(days_from_today: int) -> str:
-    return (date.today() + timedelta(days=days_from_today)).isoformat() + "T12:00:00Z"
+    return (clock.today() + timedelta(days=days_from_today)).isoformat() + "T12:00:00Z"
 
 
 async def _bill(client, headers, *, amount, description, due_in_days):
@@ -111,7 +112,7 @@ async def test_recurring_bill_shows_up_even_after_the_template_was_paid(client):
     # 3 dias. "Há 30 dias" fazia a ocorrência cair HOJE nos meses de 30 dias
     # — e às 12:00 UTC, já passada à tarde, ela é estimada como paga e o
     # teste falhava conforme o dia/hora em que rodava.
-    first_due = date.today() - relativedelta(months=1) + timedelta(days=3)
+    first_due = clock.today() - relativedelta(months=1) + timedelta(days=3)
     created = await client.post(
         "/finance/transactions",
         json={
@@ -148,11 +149,11 @@ async def test_recurring_bill_due_today_stays_in_the_inbox_all_day(client):
     """A ocorrência virtual que vence HOJE (em qualquer horário) continua
     pendente até o fim do dia — antes virava "paga" assim que o horário do
     vencimento passava e sumia do inbox no próprio dia."""
-    if date.today().day > 28:
+    if clock.today().day > 28:
         pytest.skip("RRULE mensal pula dias 29-31 em meses curtos — cenário não se aplica hoje")
     session = await register_and_login(client)
     headers = session["headers"]
-    first_due = date.today() - relativedelta(months=1)
+    first_due = clock.today() - relativedelta(months=1)
     created = await client.post(
         "/finance/transactions",
         json={

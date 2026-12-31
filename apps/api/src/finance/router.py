@@ -86,7 +86,8 @@ async def create_category(
     db: AsyncSession = Depends(get_db),
 ):
     return await service.create_category(
-        current_user.id, body.name, body.category_type, body.color, body.icon, db
+        current_user.id, body.name, body.category_type, body.color, body.icon, db,
+        budget_group=body.budget_group,
     )
 
 
@@ -126,8 +127,10 @@ async def list_transactions(
     account_id: Optional[uuid.UUID] = None,
     credit_card_id: Optional[uuid.UUID] = None,
     holder: Optional[str] = Query(None, max_length=80),
+    paid: Optional[bool] = None,
+    order: str = Query("desc", pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
-    per_page: int = Query(50, ge=1, le=200),
+    per_page: int = Query(50, ge=1, le=500),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -137,7 +140,7 @@ async def list_transactions(
         date_from=date_from, date_to=date_to,
         category_id=category_id, transaction_type=transaction_type,
         search=search, tag=tag, account_id=account_id, holder=holder,
-        credit_card_id=credit_card_id,
+        credit_card_id=credit_card_id, paid=paid, ascending=order == "asc",
         page=page, per_page=per_page,
     )
 
@@ -266,6 +269,16 @@ async def delete_transaction(
     db: AsyncSession = Depends(get_db),
 ):
     await service.delete_transaction(txn_id, current_user.id, db, scope=scope)
+
+
+@router.post("/transactions/{txn_id}/restore", status_code=status.HTTP_204_NO_CONTENT)
+async def restore_transaction(
+    txn_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Desfaz a exclusão de um lançamento."""
+    await service.restore_transaction(txn_id, current_user.id, db)
 
 
 # ---------------------------------------------------------------------------

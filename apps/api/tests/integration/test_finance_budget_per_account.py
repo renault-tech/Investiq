@@ -4,15 +4,15 @@ Um teto por categoria valia para todas as contas somadas, então quem
 administra a própria carteira e a de outra pessoa não conseguia limites
 independentes — o gasto de uma estourava o orçamento da outra.
 """
-from datetime import datetime, timezone
 
 import pytest
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
 def _this_month_date(day: int) -> str:
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     return now.replace(day=min(day, 28), hour=12, minute=0, second=0, microsecond=0).isoformat()
 
 

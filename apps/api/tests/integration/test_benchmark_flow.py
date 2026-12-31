@@ -10,6 +10,7 @@ from decimal import Decimal
 
 import pytest
 
+from src.shared import clock
 from src.market_data.base import HistoricalBar
 from src.portfolio import service
 from .conftest import register_and_login
@@ -68,7 +69,7 @@ async def test_benchmark_aligns_portfolio_cdi_and_ibov(client, db_session, monke
     )
     position_id = position.json()["id"]
 
-    start = date.today() - timedelta(days=5)
+    start = clock.today() - timedelta(days=5)
     buy = await client.post(
         "/portfolios/transactions",
         json={
@@ -114,7 +115,7 @@ async def test_benchmark_degrades_gracefully_when_cdi_fetch_fails(client, db_ses
     )
     position_id = position.json()["id"]
 
-    start = date.today() - timedelta(days=2)
+    start = clock.today() - timedelta(days=2)
     await client.post(
         "/portfolios/transactions",
         json={
@@ -158,8 +159,8 @@ async def test_benchmark_does_not_inflate_return_on_a_mid_period_contribution(cl
     )
     position_id = position.json()["id"]
 
-    start = date.today() - timedelta(days=5)
-    midpoint = date.today() - timedelta(days=2)
+    start = clock.today() - timedelta(days=5)
+    midpoint = clock.today() - timedelta(days=2)
 
     first_buy = await client.post(
         "/portfolios/transactions",

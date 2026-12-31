@@ -3,7 +3,7 @@ categoria e comparativo mês a mês. Tudo derivado das mesmas transações que
 `get_summary` e `get_forecast` já consultam; nenhuma tabela nova.
 """
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 from statistics import median
 from typing import Optional
@@ -12,6 +12,7 @@ from dateutil.relativedelta import relativedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.shared import clock
 from src.finance import service as finance_service
 from src.finance.account_models import BankAccount
 from src.shared.holder_filter import holder_condition
@@ -38,7 +39,7 @@ async def get_analytics(
     account_id: Optional[uuid.UUID] = None,
     holder: Optional[str] = None,
 ) -> dict:
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     this_month_start = _month_start(now)
     window_months = max(months, _TREND_BASELINE_MONTHS)
     date_from = this_month_start - relativedelta(months=window_months)

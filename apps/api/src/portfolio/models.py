@@ -54,6 +54,14 @@ class Portfolio(Base):
 # a tabela nasceu aqui (0002) mas é um conceito de finanças, não de portfólio.
 
 
+# Sem cotação: valem R$ 1 por unidade, e a quantidade é o próprio valor.
+FIXED_VALUE_CLASSES = ("cash", "fixed_income_br")
+
+
+def position_class(position) -> str:
+    return getattr(position, "asset_class", None) or position.asset.asset_type
+
+
 class PortfolioPosition(Base):
     __tablename__ = "portfolio_positions"
     __table_args__ = (
@@ -70,6 +78,9 @@ class PortfolioPosition(Base):
     total_invested = Column(Numeric(18, 8), nullable=False, default=Decimal("0"))
     target_weight = Column(Numeric(5, 4), nullable=True)
     target_value_brl = Column(Numeric(18, 8), nullable=True)
+    # A classe escolhida por quem tem o ativo. `assets` é compartilhada entre
+    # todos os usuários, então a escolha de um não pode morar lá.
+    asset_class = Column(String(30), nullable=True)
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
     updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
 

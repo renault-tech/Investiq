@@ -16,6 +16,8 @@ async def test_fresh_user_has_no_steps_done(client):
         "has_transaction": False,
         "has_finance_transaction": False,
         "has_goal": False,
+        "has_account": False,
+        "has_card": False,
     }
 
 
@@ -64,6 +66,8 @@ async def test_steps_flip_true_as_the_user_actually_does_them(client):
         "has_transaction": True,
         "has_finance_transaction": True,
         "has_goal": True,
+        "has_account": False,
+        "has_card": False,
     }
 
 

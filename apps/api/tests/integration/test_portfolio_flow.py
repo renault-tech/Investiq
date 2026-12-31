@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 
+from src.shared import clock
 from src.market_data.base import Quote
 from src.portfolio import service
 from .conftest import register_and_login
@@ -152,7 +153,7 @@ async def test_xirr_percent_reflects_a_known_annualized_gain(client, monkeypatch
     headers = session["headers"]
     portfolio_id, position_id = await _create_portfolio_with_position(client, headers)
 
-    buy_date = date.today() - timedelta(days=365)
+    buy_date = clock.today() - timedelta(days=365)
     buy = await client.post(
         "/portfolios/transactions",
         json={
@@ -461,8 +462,8 @@ async def test_consolidated_performance_spans_the_earliest_transaction_across_po
     )
     position_b_id = position_b.json()["id"]
 
-    old_date = date.today() - timedelta(days=200)
-    recent_date = date.today() - timedelta(days=10)
+    old_date = clock.today() - timedelta(days=200)
+    recent_date = clock.today() - timedelta(days=10)
     await client.post(
         "/portfolios/transactions",
         json={
@@ -488,7 +489,7 @@ async def test_consolidated_performance_spans_the_earliest_transaction_across_po
     assert performance.status_code == 200, performance.text
     series = performance.json()
     assert series[0]["date"] == old_date.isoformat()
-    assert series[-1]["date"] == date.today().isoformat()
+    assert series[-1]["date"] == clock.today().isoformat()
 
     benchmark = await client.get(
         "/portfolios/consolidated/benchmark", params={"period": "max"}, headers=headers

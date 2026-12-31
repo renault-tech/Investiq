@@ -1,9 +1,9 @@
 """Integration: price alerts, notifications, budgets, dividend income, CSV export."""
-from datetime import datetime, timezone
 
 import pytest
 from dateutil.relativedelta import relativedelta
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
@@ -93,7 +93,7 @@ def _this_month_date(day: int) -> str:
     hardcoded past month stops counting as soon as the wall clock moves into
     the next month — day is capped at 28 so this is valid in every month.
     """
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     return now.replace(day=min(day, 28), hour=12, minute=0, second=0, microsecond=0).isoformat()
 
 
@@ -137,7 +137,7 @@ async def test_budget_spend_counts_virtual_recurring_occurrences(client):
     await client.put("/finance/budgets", json={"category_id": category_id, "amount": 500}, headers=headers)
 
     template_date = (
-        (datetime.now(timezone.utc) - relativedelta(months=2))
+        (clock.now() - relativedelta(months=2))
         .replace(day=5, hour=12, minute=0, second=0, microsecond=0)
         .isoformat()
     )

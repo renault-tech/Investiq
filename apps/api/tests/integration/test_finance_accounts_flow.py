@@ -1,8 +1,9 @@
 """Integration: contas com titular, saldo derivado, transferências e parcelamentos."""
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
@@ -14,8 +15,8 @@ def _iso(days_from_now: int = 0) -> str:
     roda de madrugada em UTC, e o saldo é derivado com
     `transaction_date <= NOW()` — a transação ficaria de fora da soma."""
     if days_from_now == 0:
-        return datetime.now(timezone.utc).isoformat()
-    moment = datetime.now(timezone.utc) + timedelta(days=days_from_now)
+        return clock.now().isoformat()
+    moment = clock.now() + timedelta(days=days_from_now)
     return moment.replace(hour=12, minute=0, second=0, microsecond=0).isoformat()
 
 
@@ -118,7 +119,7 @@ async def test_transfer_moves_balance_between_accounts_without_touching_the_summ
     origin = await _account(client, headers, "Corrente", opening_balance=1000)
     destination = await _account(client, headers, "Poupança", opening_balance=0)
 
-    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    month = clock.now().strftime("%Y-%m")
     before = (await client.get(f"/finance/summary?month={month}", headers=headers)).json()
 
     transfer = await client.post("/finance/transactions", headers=headers, json={

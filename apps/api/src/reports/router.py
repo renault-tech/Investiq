@@ -1,10 +1,11 @@
 """Monthly report API — PDF or Excel, consolidado ou por carteira."""
 import uuid
-from datetime import date as dt_date, datetime
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Response
 
+from src.shared import clock
 from src.database import get_db
 from src.auth.dependencies import get_current_user
 from src.auth.models import User
@@ -26,7 +27,7 @@ def _parse_ids(raw: Optional[str]) -> Optional[list[uuid.UUID]]:
 
 @router.get("/monthly")
 async def get_monthly_report(
-    month: str = Query(default_factory=lambda: dt_date.today().strftime("%Y-%m")),
+    month: str = Query(default_factory=lambda: clock.today().strftime("%Y-%m")),
     format: str = Query("pdf", pattern="^(pdf|xlsx)$"),
     account_ids: Optional[str] = Query(None, description="IDs de contas separados por vírgula; vazio = consolidado"),
     portfolio_ids: Optional[str] = Query(None, description="IDs de carteiras de investimento; vazio = todas"),
@@ -114,7 +115,7 @@ async def quick_benchmark_performance(
 
 @router.get("/quick/tax-report")
 async def quick_tax_report(
-    year: int = Query(default_factory=lambda: dt_date.today().year),
+    year: int = Query(default_factory=lambda: clock.today().year),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

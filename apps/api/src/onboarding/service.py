@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.portfolio.models import Portfolio, PortfolioPosition, InvestmentTransaction
 from src.finance.models import FinancialTransaction
 from src.finance.goal_models import FinanceGoal
+from src.finance.account_models import BankAccount
+from src.cards.models import CreditCard
 
 
 async def _exists(db: AsyncSession, model, user_id: uuid.UUID, *extra_clauses) -> bool:
@@ -27,4 +29,6 @@ async def get_onboarding_status(user_id: uuid.UUID, db: AsyncSession) -> dict:
             db, FinancialTransaction, user_id, FinancialTransaction.deleted_at.is_(None)
         ),
         "has_goal": await _exists(db, FinanceGoal, user_id),
+        "has_account": await _exists(db, BankAccount, user_id),
+        "has_card": await _exists(db, CreditCard, user_id),
     }

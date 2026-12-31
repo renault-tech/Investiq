@@ -1,9 +1,10 @@
 """Integration: projeção de fluxo de caixa — comprometido vs estimado."""
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime
 
 import pytest
 from dateutil.relativedelta import relativedelta
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
@@ -18,7 +19,7 @@ def _iso(dt: datetime) -> str:
 @pytest.mark.asyncio
 async def test_recurring_expense_shows_as_committed_next_month(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     account = (await client.post("/finance/accounts", json={"name": "Conta", "opening_balance": 1000}, headers=headers)).json()
 
     await client.post("/finance/transactions", headers=headers, json={
@@ -42,7 +43,7 @@ async def test_expense_already_happened_this_month_is_not_double_counted(client)
     também aparecer como 'comprometido' no mês corrente, senão o saldo
     projetado do próprio mês de hoje desconta a despesa duas vezes."""
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     account = (await client.post("/finance/accounts", json={"name": "Conta", "opening_balance": 2000}, headers=headers)).json()
 
     await client.post("/finance/transactions", headers=headers, json={
@@ -60,7 +61,7 @@ async def test_expense_already_happened_this_month_is_not_double_counted(client)
 @pytest.mark.asyncio
 async def test_installment_appears_as_committed_in_its_own_future_month(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
 
     await client.post("/finance/transactions", headers=headers, json={
         "transaction_type": "expense", "amount": 300, "installments": 3,
@@ -78,7 +79,7 @@ async def test_one_off_outlier_does_not_inflate_the_estimate_via_median(client):
     """Um pagamento anual isolado não pode fazer a mediana mentir — é
     exatamente o caso que a mediana (em vez da média) existe para evitar."""
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     categories = (await client.get("/finance/categories", headers=headers)).json()
     category_id = next(c["id"] for c in categories if c["category_type"] == "expense")
 
@@ -99,7 +100,7 @@ async def test_one_off_outlier_does_not_inflate_the_estimate_via_median(client):
 @pytest.mark.asyncio
 async def test_negative_from_flags_the_first_month_balance_goes_negative(client):
     headers = (await register_and_login(client))["headers"]
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     account = (await client.post("/finance/accounts", json={"name": "Conta", "opening_balance": 100}, headers=headers)).json()
 
     await client.post("/finance/transactions", headers=headers, json={
@@ -122,7 +123,7 @@ async def test_open_card_invoice_counts_as_committed_expense_in_its_due_month(cl
     session = await register_and_login(client)
     headers = session["headers"]
     user_id = uuid_mod.UUID(session["user_id"])
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     due = (now + relativedelta(months=1)).date().replace(day=10)
 
     card = CreditCard(user_id=user_id, name="Cartão")

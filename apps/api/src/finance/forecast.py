@@ -13,7 +13,7 @@ mediana, um gasto isolado em 1 de 6 meses puxa a estimativa para perto de
 zero — que é o comportamento certo para algo que não se repete.
 """
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from decimal import Decimal
 from statistics import median
 from typing import Optional
@@ -22,6 +22,7 @@ from dateutil.relativedelta import relativedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.shared import clock
 from src.cards import ledger
 from src.cards.models import CardInvoice, CreditCard
 from src.finance import service as finance_service
@@ -72,7 +73,7 @@ async def get_forecast(
     account_id: Optional[uuid.UUID] = None,
     holder: Optional[str] = None,
 ) -> dict:
-    now = datetime.now(timezone.utc)
+    now = clock.now()
     this_month_start = _month_start(now)
     baseline_start = this_month_start - relativedelta(months=_BASELINE_MONTHS)
     horizon_end = this_month_start + relativedelta(months=months) - timedelta(microseconds=1)

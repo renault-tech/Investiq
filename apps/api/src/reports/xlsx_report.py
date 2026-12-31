@@ -5,7 +5,6 @@ openpyxl (Python puro, sem dependência de sistema) pelo mesmo motivo que o
 PDF usa fpdf2: a função da Vercel tem teto de bundle e não comporta as
 libs pesadas de planilha.
 """
-from datetime import datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 
@@ -13,6 +12,8 @@ from openpyxl import Workbook
 from openpyxl.chart import BarChart, LineChart, PieChart, Reference
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+
+from src.shared import clock
 
 _NAVY = "0A192F"
 _HEADER_FILL = PatternFill("solid", start_color=_NAVY, end_color=_NAVY)
@@ -249,7 +250,7 @@ def generate_monthly_report_xlsx(
     cover["A4"] = "Período"
     cover["B4"] = period_label
     cover["A5"] = "Gerado em"
-    cover["B5"] = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    cover["B5"] = clock.now().strftime("%d/%m/%Y às %H:%M")
     cover["A7"] = (
         "Cotações via fontes públicas gratuitas. "
         "Este relatório não constitui recomendação de investimento."

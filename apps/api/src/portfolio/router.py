@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.shared import clock
 from src.database import get_db
 from src.auth.dependencies import get_current_user
 from src.auth.models import User
@@ -14,7 +15,6 @@ from src.market_data.dependencies import get_user_provider_settings as _get_user
 from src.portfolio import service
 from src.portfolio import look_through
 from src.shared.csv_export import build_csv_response
-from datetime import date as dt_date
 
 from src.portfolio.schemas import (
     PortfolioCreate,
@@ -250,7 +250,7 @@ async def get_portfolio_look_through(
 @router.get("/{portfolio_id}/income", response_model=PortfolioIncomeResponse)
 async def get_portfolio_income(
     portfolio_id: uuid.UUID,
-    year: int = Query(default_factory=lambda: dt_date.today().year),
+    year: int = Query(default_factory=lambda: clock.today().year),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

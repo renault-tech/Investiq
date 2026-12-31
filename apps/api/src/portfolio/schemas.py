@@ -1,10 +1,10 @@
 ﻿"""Portfolio Pydantic schemas."""
 from decimal import Decimal
-from typing import Optional
-from datetime import datetime, date as dt_date
+from typing import Annotated, Optional
+from datetime import datetime, timezone, date as dt_date
 import uuid
 
-from pydantic import Field
+from pydantic import AfterValidator, Field, model_validator
 
 from src.shared.schema_base import AppModel as BaseModel
 
@@ -212,27 +212,43 @@ class PortfolioIncomeResponse(BaseModel):
 # Transaction
 # ---------------------------------------------------------------------------
 
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+# "2026-01-05", sem fuso, é meia-noite UTC, como o resto do banco.
+UtcDateTime = Annotated[datetime, AfterValidator(_as_utc)]
+
+
 class TransactionCreate(BaseModel):
     position_id: uuid.UUID
     transaction_type: str = Field(..., pattern="^(buy|sell|dividend|split|bonus)$")
+    # Em desdobramento e bonificação, quantas ações novas entraram.
     quantity: Decimal = Field(..., gt=0)
-    unit_price: Decimal = Field(..., gt=0)
+    # Zero só em desdobramento e bonificação (na bonificação, o custo declarado).
+    unit_price: Decimal = Field(..., ge=0)
     fees: Decimal = Field(default=Decimal("0"), ge=0)
     # Ausente = resolvido pela moeda do ativo no momento do lançamento (ver
     # service.record_transaction). O default 1 de antes tratava dólar como
     # real em silêncio no custo da posição.
     fx_rate: Optional[Decimal] = Field(default=None, gt=0)
-    transaction_date: datetime
+    transaction_date: UtcDateTime
     notes: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _price_required_when_money_moves(self):
+        if self.unit_price == 0 and self.transaction_type not in ("split", "bonus"):
+            raise ValueError("Informe o preço por unidade.")
+        return self
 
 
 class TransactionUpdate(BaseModel):
     transaction_type: Optional[str] = Field(None, pattern="^(buy|sell|dividend|split|bonus)$")
     quantity: Optional[Decimal] = Field(None, gt=0)
-    unit_price: Optional[Decimal] = Field(None, gt=0)
+    unit_price: Optional[Decimal] = Field(None, ge=0)
     fees: Optional[Decimal] = Field(None, ge=0)
     fx_rate: Optional[Decimal] = Field(None, gt=0)
-    transaction_date: Optional[datetime] = None
+    transaction_date: Optional[UtcDateTime] = None
     notes: Optional[str] = None
 
 
@@ -270,8 +286,7 @@ class AddPositionRequest(BaseModel):
 
 class UpdatePositionRequest(BaseModel):
     """Corretora, peso-alvo e classe do ativo — quantidade e preço médio vêm
-    das transações. asset_type é compartilhado por todas as posições do
-    mesmo ticker (vive no Asset, não na posição)."""
+    das transações."""
     broker: Optional[str] = Field(None, max_length=100)
     target_weight: Optional[Decimal] = Field(None, ge=0, le=1)
     asset_type: Optional[str] = Field(None, max_length=30)

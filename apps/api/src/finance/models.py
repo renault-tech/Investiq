@@ -22,6 +22,7 @@ class FinanceCategory(Base):
     category_type = Column(String(10), nullable=False)  # income | expense
     color = Column(String(7), nullable=True)
     icon = Column(String(50), nullable=True)
+    budget_group = Column(String(10), nullable=True)  # needs | wants | savings (regra 50/30/20)
     is_active = Column(Boolean(), nullable=False, default=True, server_default=text("TRUE"))
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
     updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now())

@@ -2,11 +2,11 @@
 positions for a given month. Built with fpdf2 (pure Python, no system
 dependencies like Cairo/Pango — keeps the Docker image simple).
 """
-from datetime import datetime, timezone
 from decimal import Decimal
 
 from fpdf import FPDF
 
+from src.shared import clock
 from src.reports.charts import grouped_bar_chart, horizontal_bar_chart, line_chart
 
 _NAVY = (10, 25, 47)  # #0A192F — matches the web app's institutional navy
@@ -156,7 +156,7 @@ def generate_monthly_report_pdf(
 
     pdf.set_font("helvetica", "", 10)
     pdf.set_text_color(*_MUTED)
-    generated_at = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    generated_at = clock.now().strftime("%d/%m/%Y às %H:%M")
     pdf.cell(0, 6, _latin1(f"{user_name}  -  Período: {period_label}  -  Gerado em {generated_at}"), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
 

@@ -1,18 +1,22 @@
 """Portfolio business logic — fetch positions, enrich with live prices, calculate summaries."""
 import asyncio
-import uuid
+import hashlib
 import logging
+import re
+import unicodedata
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import select, delete as sa_delete, func as sa_func
+from sqlalchemy import select, update, delete as sa_delete, func as sa_func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from src.shared import clock
 from src.portfolio.models import (
-    Portfolio, PortfolioPosition, Asset, InvestmentTransaction,
-    PortfolioSnapshot, FxRate,
+    FIXED_VALUE_CLASSES, Portfolio, PortfolioPosition, Asset, InvestmentTransaction,
+    PortfolioSnapshot, FxRate, position_class,
 )
 from src.portfolio.calculations import (
     calculate_position_pnl,
@@ -26,6 +30,7 @@ from src.portfolio.calculations import (
 )
 from src.market_data.factory import get_provider, get_cache
 from src.market_data.base import default_currency_for_ticker
+from src.portfolio.splits import Trade, adjusted_trades
 from src.market_data.bcb import get_cdi_daily_rates
 from src.shared.decimal_utils import multiply, pct_change, round_financial
 from src.shared.exceptions import NotFoundError, ForbiddenError, ConflictError, ValidationError
@@ -36,6 +41,8 @@ logger = logging.getLogger(__name__)
 
 _ZERO = Decimal("0")
 _ONE = Decimal("1")
+# Folga do fator de um desdobramento (3 ações viram 10: 3,333…).
+_ROUNDING = Decimal("0.000001")
 
 
 async def get_user_portfolios(user_id: uuid.UUID, db: AsyncSession) -> list[Portfolio]:
@@ -246,7 +253,7 @@ async def get_portfolio_summary(
     # é fixo em 1, a quantidade já É o valor em reais), então nem entra na
     # lista de tickers a buscar: nenhum provider reconheceria esse ticker
     # sintético, e a chamada só desperdiçaria uma requisição fadada a falhar.
-    tickers = [p.asset.ticker for p in positions if p.asset.asset_type != "cash"]
+    tickers = [p.asset.ticker for p in positions if p.asset.asset_type not in FIXED_VALUE_CLASSES]
     cache = get_cache(redis) if redis else None
     provider = get_provider(preferred_provider, brapi_key)
     live_prices = await _fetch_live_prices(tickers, cache, provider)
@@ -277,7 +284,7 @@ async def get_portfolio_summary(
             "asset_id": pos.asset_id,
             "ticker": ticker,
             "asset_name": asset.name,
-            "asset_type": asset.asset_type,
+            "asset_type": position_class(pos),
             "broker": pos.broker,
             "quantity": pos.quantity,
             "avg_cost": pos.avg_cost,
@@ -334,7 +341,7 @@ async def get_portfolio_summary(
     ]
 
     cash_flows = await _get_portfolio_cash_flows(portfolio_id, db)
-    xirr_percent = _compute_xirr([*cash_flows, (date.today(), total_value)]) if cash_flows else None
+    xirr_percent = _compute_xirr([*cash_flows, (clock.today(), total_value)]) if cash_flows else None
 
     return {
         "portfolio_id": portfolio_id,
@@ -393,17 +400,12 @@ async def get_portfolio_performance(
     if portfolio.user_id != user_id:
         raise ForbiddenError("Access denied")
 
-    # Flatten transactions with their ticker
-    txns = []
-    for pos in portfolio.positions:
-        for txn in pos.transactions:
-            if txn.transaction_type in ("buy", "sell"):
-                txns.append((txn.transaction_date.date(), pos.asset.ticker, txn))
+    txns = _trades_by_day(portfolio.positions)
     if not txns:
         return []
     txns.sort(key=lambda t: t[0])
 
-    today = date.today()
+    today = clock.today()
     first_txn_date = txns[0][0]
     if period == "max":
         start = first_txn_date
@@ -430,6 +432,7 @@ async def get_portfolio_performance(
     # duas bases diferentes e desenhar um degrau vertical a cada dia sem
     # snapshot.
     ticker_currency = {pos.asset.ticker: pos.asset.currency for pos in portfolio.positions}
+    fixed_value = _fixed_value_tickers(portfolio.positions)
 
     fx_history: dict[str, list[tuple[date, Decimal]]] = {}
     needed_currencies = {c for c in ticker_currency.values() if c and c != "BRL"}
@@ -464,7 +467,7 @@ async def get_portfolio_performance(
         return best if best is not None else history[0][1]
 
     # Historical closes per ticker (cache-first), only for dates not covered by snapshots
-    tickers = sorted({ticker for _, ticker, _ in txns})
+    tickers = sorted({ticker for _, ticker, _ in txns} - fixed_value)
     provider_period = _PERIOD_TO_PROVIDER.get(period, "max")
     cache = get_cache(redis) if redis else None
     provider = get_provider(preferred_provider, brapi_key)
@@ -513,6 +516,8 @@ async def get_portfolio_performance(
         despencar a zero naquele dia e voltar no dia seguinte — o vale
         vertical que aparecia no gráfico de patrimônio.
         """
+        if ticker in fixed_value:
+            return _ONE
         if day == today:
             live = live_prices.get(ticker)
             if live is not None:
@@ -848,8 +853,20 @@ async def get_portfolio_benchmark(
     return await _benchmark_from_series(series, period, redis, preferred_provider, brapi_key)
 
 
+def _fixed_value_tickers(positions) -> set[str]:
+    return {p.asset.ticker for p in positions if p.asset.asset_type in FIXED_VALUE_CLASSES}
+
+
+def _trades_by_day(positions) -> list[tuple[date, str, Trade]]:
+    return sorted(
+        ((t.transaction_date.date(), pos.asset.ticker, t)
+         for pos in positions for t in adjusted_trades(pos.transactions) if t.transaction_type != "cost"),
+        key=lambda item: item[0],
+    )
+
+
 def _reconstruct_value_series(
-    txns: list[tuple[date, str, "InvestmentTransaction"]],
+    txns: list[tuple[date, str, Trade]],
     grid: list[date],
     close_at,
     rate_at,
@@ -928,14 +945,12 @@ async def get_consolidated_performance(
     portfolios = list(result.scalars().all())
 
     ticker_currency: dict[str, str] = {}
-    per_portfolio_txns: list[list[tuple[date, str, InvestmentTransaction]]] = []
+    fixed_value: set[str] = set()
+    per_portfolio_txns: list[list[tuple[date, str, Trade]]] = []
     for portfolio in portfolios:
-        txns = []
-        for pos in portfolio.positions:
-            ticker_currency[pos.asset.ticker] = pos.asset.currency
-            for txn in pos.transactions:
-                if txn.transaction_type in ("buy", "sell"):
-                    txns.append((txn.transaction_date.date(), pos.asset.ticker, txn))
+        ticker_currency.update({pos.asset.ticker: pos.asset.currency for pos in portfolio.positions})
+        fixed_value |= _fixed_value_tickers(portfolio.positions)
+        txns = _trades_by_day(portfolio.positions)
         if txns:
             txns.sort(key=lambda t: t[0])
             per_portfolio_txns.append(txns)
@@ -943,7 +958,7 @@ async def get_consolidated_performance(
     if not per_portfolio_txns:
         return []
 
-    today = date.today()
+    today = clock.today()
     first_txn_date = min(txns[0][0] for txns in per_portfolio_txns)
     if period == "max":
         start = first_txn_date
@@ -978,7 +993,7 @@ async def get_consolidated_performance(
                 break
         return best if best is not None else history[0][1]
 
-    tickers = sorted(ticker_currency.keys())
+    tickers = sorted(ticker_currency.keys() - fixed_value)
     provider_period = _PERIOD_TO_PROVIDER.get(period, "max")
     cache = get_cache(redis) if redis else None
     provider = get_provider(preferred_provider, brapi_key)
@@ -1011,6 +1026,8 @@ async def get_consolidated_performance(
     closes: dict[str, list[tuple[date, Decimal]]] = dict(zip(tickers, closes_list))
 
     def close_at(ticker: str, day: date) -> Optional[Decimal]:
+        if ticker in fixed_value:
+            return _ONE
         if day == today:
             live = live_prices.get(ticker)
             if live is not None:
@@ -1118,7 +1135,7 @@ async def get_consolidated_summary(
     cash_flows: list[tuple[date, Decimal]] = []
     for portfolio in portfolios:
         cash_flows.extend(await _get_portfolio_cash_flows(portfolio.id, db))
-    xirr_percent = _compute_xirr([*cash_flows, (date.today(), total_value)]) if cash_flows else None
+    xirr_percent = _compute_xirr([*cash_flows, (clock.today(), total_value)]) if cash_flows else None
 
     return {
         "total_invested_brl": total_invested,
@@ -1166,33 +1183,15 @@ async def record_transaction(
 
     if fx_rate is None:
         currency = position.asset.currency if position.asset else "BRL"
-        rates = await _get_fx_rates_to_brl({currency}, db)
-        fx_rate = rates.get(currency, _ONE)
+        day = transaction_date.date()
+        if day < clock.today():
+            fx_rate = await _historical_fx_rate(currency, day, db)
+        if fx_rate is None:
+            fx_rate = (await _get_fx_rates_to_brl({currency}, db)).get(currency, _ONE)
+    if transaction_type == "sell" and quantity > position.quantity:
+        raise ValidationError("A venda é maior que a quantidade que você tem.")
 
     total_amount = calculate_transaction_total(quantity, unit_price, fees, fx_rate)
-
-    if transaction_type == "buy":
-        # avg_cost is stored in BRL (like total_invested), so unit_price/fees —
-        # both in the asset's native currency — must be converted here too.
-        unit_price_brl = multiply(unit_price, fx_rate)
-        fees_brl = multiply(fees, fx_rate)
-        new_avg_cost = calculate_weighted_average_cost(
-            position.quantity, position.avg_cost, quantity, unit_price_brl, fees_brl
-        )
-        position.quantity = position.quantity + quantity
-        position.avg_cost = new_avg_cost
-        position.total_invested = position.total_invested + total_amount
-    elif transaction_type == "sell":
-        new_qty = position.quantity - quantity
-        if new_qty < _ZERO:
-            raise ValidationError("Sell quantity exceeds current position")
-        # Reduce total_invested proportionally to the fraction sold
-        if position.quantity > _ZERO:
-            sold_fraction = quantity / position.quantity
-            position.total_invested = position.total_invested * (1 - sold_fraction)
-        position.quantity = new_qty
-        # avg_cost unchanged on sell
-
     txn = InvestmentTransaction(
         position_id=position_id,
         user_id=user_id,
@@ -1206,6 +1205,11 @@ async def record_transaction(
         notes=notes,
     )
     db.add(txn)
+    await db.flush()
+    # Refaz a posição do começo: um lançamento com data antiga muda o preço médio
+    # de tudo o que veio depois dele.
+    siblings = await db.execute(select(InvestmentTransaction).where(InvestmentTransaction.position_id == position_id))
+    _recompute_position_from_transactions(position, siblings.scalars().all())
     await db.commit()
     await db.refresh(txn)
     return txn
@@ -1220,17 +1224,15 @@ def _recompute_position_from_transactions(
     remember which buy it came from), so "undo just this one transaction"
     would drift from what a full replay produces the moment there's more
     than a single buy in the history.
-
-    Mirrors record_transaction()'s per-type logic exactly; dividend/split/
-    bonus are accepted by the schema but don't mutate the position there
-    either, so they're skipped here too — not a gap introduced by this
-    function.
     """
     quantity = _ZERO
     avg_cost = _ZERO
     total_invested = _ZERO
-    for txn in sorted(transactions, key=lambda t: t.transaction_date):
-        if txn.transaction_type == "buy":
+    for txn in adjusted_trades(transactions):
+        if txn.transaction_type == "cost":
+            total_invested = total_invested + txn.total_amount
+            avg_cost = avg_cost + txn.total_amount / quantity if quantity > _ZERO else avg_cost
+        elif txn.transaction_type == "buy":
             unit_price_brl = multiply(txn.unit_price, txn.fx_rate)
             fees_brl = multiply(txn.fees, txn.fx_rate)
             avg_cost = calculate_weighted_average_cost(quantity, avg_cost, txn.quantity, unit_price_brl, fees_brl)
@@ -1238,7 +1240,7 @@ def _recompute_position_from_transactions(
             total_invested = total_invested + txn.total_amount
         elif txn.transaction_type == "sell":
             new_qty = quantity - txn.quantity
-            if new_qty < _ZERO:
+            if new_qty < -_ROUNDING:
                 # Sem essa transação (ou com os novos valores), uma venda
                 # posterior deixaria de caber na quantidade disponível —
                 # truncar em silêncio corromperia avg_cost/quantidade sem
@@ -1248,9 +1250,9 @@ def _recompute_position_from_transactions(
                     "Edite ou apague as vendas primeiro."
                 )
             if quantity > _ZERO:
-                sold_fraction = txn.quantity / quantity
+                sold_fraction = min(txn.quantity / quantity, _ONE)
                 total_invested = total_invested * (1 - sold_fraction)
-            quantity = new_qty
+            quantity = max(new_qty, _ZERO)
     position.quantity = quantity
     position.avg_cost = avg_cost
     position.total_invested = total_invested
@@ -1284,18 +1286,20 @@ async def update_position(
 ) -> dict:
     """Só broker, peso-alvo e a classe do ativo são editáveis diretamente —
     quantidade e preço médio são sempre derivados das transações, editar ou
-    apagar uma transação é o que os muda.
-
-    A classe do ativo (asset_type) vive no Asset, não na posição — é
-    compartilhada entre todas as posições/carteiras/corretoras do mesmo
-    ticker (correto: "PETR4 é uma ação BR" não muda conforme a carteira)."""
+    apagar uma transação é o que os muda."""
     position = await _get_owned_position(position_id, user_id, db)
     if broker_set:
         position.broker = broker
     if target_weight_set:
         position.target_weight = target_weight
-    if asset_type_set and position.asset is not None:
-        position.asset.asset_type = asset_type
+    if asset_type_set:
+        # Vale para todas as posições da pessoa neste ativo: o imposto é apurado
+        # por ativo, não por carteira.
+        await db.execute(
+            update(PortfolioPosition)
+            .where(PortfolioPosition.user_id == user_id, PortfolioPosition.asset_id == position.asset_id)
+            .values(asset_class=asset_type)
+        )
     await db.commit()
     await db.refresh(position, attribute_names=["asset"])
     return {
@@ -1582,6 +1586,16 @@ async def repair_portfolio_fx(portfolio_id: uuid.UUID, user_id: uuid.UUID, db: A
     }
 
 
+def _private_ticker(user_id: uuid.UUID, name: str) -> str:
+    """Código de um título ou reserva que só existe para uma pessoa. A tabela de
+    ativos é de todos: sem o trecho do usuário, "Reserva" de dois clientes seria
+    o mesmo ativo, com o nome que o primeiro escreveu."""
+    ascii_name = unicodedata.normalize("NFD", name).encode("ascii", "ignore").decode().upper()
+    slug = re.sub(r"[^A-Z0-9]+", "-", ascii_name).strip("-")[:9].strip("-")
+    digest = hashlib.sha256(f"{user_id}:{name.lower()}".encode()).hexdigest()[:6].upper()
+    return f"CX-{slug}-{digest}" if slug else f"CX-{digest}"
+
+
 async def add_position(
     portfolio_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -1604,20 +1618,18 @@ async def add_position(
         raise NotFoundError(f"Portfolio {portfolio_id}")
 
     # 2. Fetch or create Asset
-    ticker_upper = ticker.upper().strip()
+    fixed_value = asset_type in FIXED_VALUE_CLASSES
+    display_name = (name or "").strip() or ticker.strip()
+    ticker_upper = _private_ticker(user_id, display_name) if fixed_value else ticker.upper().strip()
     result = await db.execute(select(Asset).where(Asset.ticker == ticker_upper))
     asset = result.scalar_one_or_none()
     if asset is None:
-        resolved_type = asset_type or "stock"
-        # Reserva/caixa não tem cotação de mercado — o "preço" é sempre 1 (a
-        # quantidade já É o valor em reais), fixado na criação em vez de
-        # esperar a próxima atualização de cotação (que nunca viria, já que
-        # nenhum provider conhece esse ticker sintético).
-        last_price = Decimal("1") if resolved_type == "cash" else None
-        currency = "BRL" if resolved_type == "cash" else default_currency_for_ticker(ticker_upper)
         asset = Asset(
-            ticker=ticker_upper, name=(name or "").strip() or ticker_upper, asset_type=resolved_type,
-            currency=currency, last_price=last_price,
+            ticker=ticker_upper,
+            name=display_name if fixed_value else ticker_upper,
+            asset_type=asset_type or "stock",
+            currency="BRL" if fixed_value else default_currency_for_ticker(ticker_upper),
+            last_price=_ONE if fixed_value else None,
         )
         db.add(asset)
         await db.flush()
@@ -1630,7 +1642,7 @@ async def add_position(
         .where(PortfolioPosition.broker == broker)
     )
     if result.scalar_one_or_none() is not None:
-        raise ConflictError(f"Position for {ticker_upper} already exists in this portfolio")
+        raise ConflictError(f"{display_name} já está nesta carteira.")
 
     # 4. Create position
     position = PortfolioPosition(
@@ -1642,6 +1654,7 @@ async def add_position(
         avg_cost=Decimal("0"),
         total_invested=Decimal("0"),
         target_weight=target_weight,
+        asset_class=asset_type,
     )
     db.add(position)
     await db.commit()
@@ -1679,7 +1692,7 @@ async def get_portfolio_income(
     if portfolio.user_id != user_id:
         raise ForbiddenError("Access denied")
 
-    today = date.today()
+    today = clock.today()
     trailing_12m_start = today - timedelta(days=365)
 
     months = {f"{year}-{m:02d}": _ZERO for m in range(1, 13)}

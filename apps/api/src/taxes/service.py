@@ -20,7 +20,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from src.portfolio.models import Portfolio, PortfolioPosition
+from src.shared import clock
+from src.portfolio.models import Portfolio, PortfolioPosition, position_class
+from src.portfolio.splits import adjusted_trades
 from src.portfolio.calculations import calculate_weighted_average_cost, multiply, subtract
 
 _ZERO = Decimal("0")
@@ -50,10 +52,10 @@ def _group_by_ticker(positions: list[PortfolioPosition]) -> dict[str, dict]:
     junta posições do mesmo ticker espalhadas por carteiras/corretoras."""
     by_ticker: dict[str, dict] = {}
     for pos in positions:
-        if pos.asset is None or pos.asset.asset_type not in TAXED_ASSET_TYPES:
+        if pos.asset is None or position_class(pos) not in TAXED_ASSET_TYPES:
             continue
-        entry = by_ticker.setdefault(pos.asset.ticker, {"asset_type": pos.asset.asset_type, "txns": []})
-        entry["txns"].extend(t for t in pos.transactions if t.transaction_type in ("buy", "sell"))
+        entry = by_ticker.setdefault(pos.asset.ticker, {"asset_type": position_class(pos), "txns": []})
+        entry["txns"].extend(adjusted_trades(pos.transactions))
     return by_ticker
 
 
@@ -76,7 +78,9 @@ def _replay(positions: list[PortfolioPosition], as_of: date | None = None) -> di
                 break
             unit_price_brl = multiply(txn.unit_price, txn.fx_rate)
             fees_brl = multiply(txn.fees, txn.fx_rate)
-            if txn.transaction_type == "buy":
+            if txn.transaction_type == "cost":
+                avg_cost = avg_cost + txn.total_amount / qty if qty > _ZERO else avg_cost
+            elif txn.transaction_type == "buy":
                 avg_cost = calculate_weighted_average_cost(qty, avg_cost, txn.quantity, unit_price_brl, fees_brl)
                 qty = qty + txn.quantity
             else:  # sell
@@ -222,7 +226,7 @@ async def get_informe(user_id: uuid.UUID, year: int, db: AsyncSession) -> dict:
         _ZERO,
     )
 
-    today = date.today()
+    today = clock.today()
     snapshot_date = date(year, 12, 31) if year < today.year else today
     snapshot_positions = _replay(positions, as_of=snapshot_date)["positions"]
     positions_snapshot = [

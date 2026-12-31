@@ -8,10 +8,10 @@ um parâmetro que este teste não sabe preencher, o teste falha pedindo para
 ser atualizado (em vez de deixar a rota passar sem cobertura).
 """
 import re
-from datetime import datetime, timezone
 
 import pytest
 
+from src.shared import clock
 from .conftest import register_and_login
 
 
@@ -81,7 +81,7 @@ async def _seed_owner(client, headers) -> dict[str, str]:
     ids["card_id"] = (await post("/cards", {"name": "Cartão"}))["id"]
     await post("/finance/transactions", {
         "transaction_type": "expense", "amount": 30, "description": "compra", "credit_card_id": ids["card_id"],
-        "transaction_date": datetime.now(timezone.utc).isoformat(),
+        "transaction_date": clock.now().isoformat(),
     })
     listing = (await client.get(f"/finance/transactions?credit_card_id={ids['card_id']}", headers=headers)).json()
     ids["month"] = listing["items"][0]["invoice_month"][:7]

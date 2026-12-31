@@ -1,9 +1,10 @@
 """Integration: compra no cartão → fatura → pagamento → saldo da conta."""
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 
+from src.shared import clock
 from src.cards import billing
 
 from .conftest import register_and_login
@@ -13,7 +14,7 @@ CYCLE = billing.cycle_for(CLOSING, DUE)
 
 
 def _today() -> date:
-    return datetime.now(timezone.utc).date()
+    return clock.now().date()
 
 
 def _open_month() -> date:
@@ -292,7 +293,7 @@ async def test_statement_running_balance_and_projection(client):
     for kind, amount in (("income", 700), ("expense", 200)):
         await client.post("/finance/transactions", headers=headers, json={
             "transaction_type": kind, "amount": amount, "bank_account_id": account["id"],
-            "transaction_date": datetime.now(timezone.utc).isoformat()})
+            "transaction_date": clock.now().isoformat()})
 
     data = (await client.get(f"/finance/accounts/{account['id']}/statement?month={month}", headers=headers)).json()
     assert Decimal(data["opening_balance"]) == 3000
@@ -361,6 +362,25 @@ async def test_skipping_one_month_does_not_come_back(client):
 
 
 @pytest.mark.asyncio
+async def test_undo_delete_brings_back_rows_and_skipped_months(client):
+    headers, account, _ = await _setup(client)
+    txn, first = await _rent(client, headers, account)
+    skip = billing.add_months(first.replace(day=1), 1).replace(day=8)
+    occurrence = f"{txn['id']}:{skip.isoformat()}"
+    before = await _months(client, headers, first)
+
+    for txn_id in (occurrence, txn["id"]):
+        assert (await client.delete(f"/finance/transactions/{txn_id}", headers=headers)).status_code == 204
+        assert await _months(client, headers, first) != before
+        res = await client.post(f"/finance/transactions/{txn_id}/restore", headers=headers)
+        assert res.status_code == 204, res.text
+        assert await _months(client, headers, first) == before
+
+    # Nada a desfazer: o lançamento existe.
+    assert (await client.post(f"/finance/transactions/{txn['id']}/restore", headers=headers)).status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_rent_increase_from_a_month_on(client):
     headers, account, _ = await _setup(client)
     txn, first = await _rent(client, headers, account)
@@ -386,7 +406,7 @@ async def test_search_matches_value_category_and_literal_wildcards(client):
     headers, account, _ = await _setup(client)
     categories = (await client.get("/finance/categories", headers=headers)).json()
     health = next(c for c in categories if c["name"] == "Saúde")
-    now = datetime.now(timezone.utc).isoformat()
+    now = clock.now().isoformat()
     for description, amount, category in (("Farmácia", 50.9, health["id"]), ("100% algodão", 80, None)):
         await client.post("/finance/transactions", headers=headers, json={
             "transaction_type": "expense", "amount": amount, "description": description,
@@ -399,3 +419,60 @@ async def test_search_matches_value_category_and_literal_wildcards(client):
     assert await search("50,90") == ["Farmácia"]
     assert await search("saúde") == ["Farmácia"]
     assert await search("%") == ["100% algodão"]
+
+
+@pytest.mark.asyncio
+async def test_paid_flag_is_explicit_when_informed(client):
+    headers, account, card = await _setup(client)
+    today = clock.now()
+    base = {"transaction_type": "expense", "amount": 40, "bank_account_id": account["id"]}
+    late = (await client.post("/finance/transactions", headers=headers, json={
+        **base, "transaction_date": (today - timedelta(days=3)).isoformat(), "is_paid": False})).json()
+    early = (await client.post("/finance/transactions", headers=headers, json={
+        **base, "transaction_date": (today + timedelta(days=3)).isoformat(), "is_paid": True})).json()
+    assert (late["is_paid"], early["is_paid"]) == (False, True)
+
+    res = await client.patch(f"/finance/transactions/{late['id']}", headers=headers, json={"is_paid": True})
+    assert res.json()["is_paid"] and res.json()["paid_at"]
+
+    # No cartão quem quita é a fatura: a marcação não vale.
+    bought = (await client.post("/finance/transactions", headers=headers, json={
+        "transaction_type": "expense", "amount": 40, "credit_card_id": card["id"],
+        "transaction_date": today.isoformat(), "is_paid": True})).json()
+    assert bought["is_paid"] is False
+
+
+@pytest.mark.asyncio
+async def test_plain_dates_filter_whole_days_and_unpaid_come_in_order(client):
+    headers, account, _ = await _setup(client)
+    today = _today()
+    for offset, paid in ((-1, False), (0, False), (0, True), (2, False)):
+        res = await client.post("/finance/transactions", headers=headers, json={
+            "transaction_type": "expense", "amount": 10 + offset, "bank_account_id": account["id"],
+            "transaction_date": f"{today + timedelta(days=offset)}T21:30:00+00:00", "is_paid": paid})
+        assert res.status_code == 201, res.text
+
+    async def listed(**params):
+        res = await client.get("/finance/transactions", headers=headers, params=params)
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    # "Até hoje" inclui o que foi lançado às 21h30 de hoje.
+    assert (await listed(date_to=str(today)))["total"] == 3
+    unpaid = await listed(paid=False, order="asc", date_from=str(today - timedelta(days=5)), date_to=str(today + timedelta(days=5)))
+    dates = [i["due_date"][:10] for i in unpaid["items"]]
+    assert len(dates) == 3 and dates == sorted(dates)
+
+
+@pytest.mark.asyncio
+async def test_budget_group_starts_classified_and_can_change(client):
+    headers, *_ = await _setup(client)
+    categories = {c["name"]: c for c in (await client.get("/finance/categories", headers=headers)).json()}
+    assert categories["Moradia"]["budget_group"] == "needs"
+    assert categories["Lazer"]["budget_group"] == "wants"
+
+    url = f"/finance/categories/{categories['Lazer']['id']}"
+    moved = await client.patch(url, headers=headers, json={"budget_group": "savings"})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["budget_group"] == "savings"
+    assert (await client.patch(url, headers=headers, json={"budget_group": "outra"})).status_code == 422
