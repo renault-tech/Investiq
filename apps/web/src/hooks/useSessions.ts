@@ -11,10 +11,10 @@ export function useRevokeSession() {
   return useMutation({
     mutationFn: (sessionId: string) => revokeSession(sessionId),
     onSuccess: () => {
-      toast.success("Sessão encerrada.");
+      toast.success("Aparelho desconectado.");
       queryClient.invalidateQueries({ queryKey: ["auth", "sessions"] });
     },
-    onError: () => toast.error("Falha ao encerrar sessão."),
+    onError: () => toast.error("Não foi possível desconectar. Tente de novo."),
   });
 }
 
@@ -23,13 +23,9 @@ export function useRevokeOtherSessions() {
   return useMutation({
     mutationFn: () => revokeOtherSessions(),
     onSuccess: ({ revoked_count }) => {
-      toast.success(
-        revoked_count > 0
-          ? `${revoked_count} outra${revoked_count > 1 ? "s" : ""} sessão${revoked_count > 1 ? "ões" : ""} encerrada${revoked_count > 1 ? "s" : ""}.`
-          : "Nenhuma outra sessão ativa."
-      );
+      toast.success(revoked_count === 1 ? "1 aparelho saiu da conta." : `${revoked_count} aparelhos saíram da conta.`);
       queryClient.invalidateQueries({ queryKey: ["auth", "sessions"] });
     },
-    onError: () => toast.error("Falha ao encerrar as outras sessões."),
+    onError: () => toast.error("Não foi possível desconectar. Tente de novo."),
   });
 }

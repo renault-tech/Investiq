@@ -100,8 +100,8 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
                 placeholder="Descreva o que você viu e o que esperava ver."
                 className="field py-2.5 resize-y"
               />
-              <p className="text-[11px] text-[var(--text-muted)] mt-1.5">
-                A tela atual ({pathname || "—"}) vai junto, para localizar o problema.
+              <p className="text-[12.5px] text-[var(--text-muted)] mt-1.5">
+                A tela atual vai junto, para localizar o problema.
               </p>
             </div>
 

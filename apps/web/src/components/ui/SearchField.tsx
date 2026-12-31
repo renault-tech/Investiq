@@ -16,7 +16,7 @@ export function SearchField({ value, onChange, placeholder = "Buscar", ariaLabel
         onKeyDown={(e) => { if (e.key === "Escape" && value) { e.stopPropagation(); onChange(""); } }}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className="field field-sm !pl-9 !pr-9"
+        className="field field-sm pl-9 pr-9"
       />
       {value && (
         <button onClick={() => onChange("")} aria-label="Limpar busca" className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-[7px] text-[var(--text-muted)] hover:text-[var(--text-primary)]">

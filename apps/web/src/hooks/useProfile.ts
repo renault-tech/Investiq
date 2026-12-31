@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { updateProfile, changePassword } from "@/lib/auth-api";
+import { getProfile, updateProfile } from "@/lib/auth-api";
 import { useUserStore } from "@/store/useUserStore";
 
 export function useUpdateProfile() {
@@ -9,20 +9,14 @@ export function useUpdateProfile() {
     mutationFn: (fullName: string) => updateProfile(fullName),
     onSuccess: (user) => {
       setUser(user);
-      toast.success("Perfil atualizado.");
+      toast.success("Nome atualizado.");
     },
-    onError: () => toast.error("Falha ao atualizar o perfil."),
+    onError: () => toast.error("Não foi possível salvar o nome. Tente de novo."),
   });
 }
 
-export function useChangePassword() {
-  return useMutation({
-    mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
-      changePassword(currentPassword, newPassword),
-    onSuccess: () => toast.success("Senha alterada. Os outros dispositivos foram desconectados."),
-    onError: (err: unknown) => {
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      toast.error(status === 422 || status === 401 ? "Senha atual incorreta." : "Falha ao alterar a senha.");
-    },
-  });
+/** Relê o usuário depois de mexer em algo que o cabeçalho e as telas mostram. */
+export function useReloadProfile() {
+  const setUser = useUserStore((s) => s.setUser);
+  return async () => setUser(await getProfile());
 }

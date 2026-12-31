@@ -22,7 +22,7 @@ import { IndicatorReadings } from "./IndicatorReadings";
 import { PriceAlerts } from "./PriceAlerts";
 import { PriceChart } from "./PriceChart";
 
-const ReactMarkdown = dynamic(() => import("react-markdown"), { ssr: false });
+const Prose = dynamic(() => import("@/components/analysis/Prose"), { ssr: false });
 
 const PROMPT = "Estruture em: visão geral, comportamento do preço, fundamentos e riscos. Seja direto, em português.";
 const SYSTEM = "Você analisa ativos do mercado brasileiro e internacional. Use apenas os dados fornecidos e diga quando um dado faltar. Não invente números e não recomende compra ou venda.";
@@ -60,8 +60,8 @@ export function AssetClient({ ticker }: { ticker: string }) {
     try {
       const { text } = await streamAnalysis({ messages: [{ role: "user", content: `Analise ${ticker} com os dados abaixo. ${PROMPT}\n\n${JSON.stringify(context)}` }], system: SYSTEM }, setReport);
       setReport(text);
-    } catch {
-      toast.error("Não foi possível gerar a análise. Confira a chave de IA em Configurações.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível escrever a análise. Tente de novo.");
       setReport(null);
     } finally {
       setWriting(false);
@@ -97,7 +97,7 @@ export function AssetClient({ ticker }: { ticker: string }) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2.6fr)_minmax(320px,1fr)]">
-        <Panel><PriceChart ticker={ticker} /><IndicatorReadings ticker={ticker} /></Panel>
+        <Panel><PriceChart ticker={ticker} height={held.length > 0 ? 540 : 400} /><IndicatorReadings ticker={ticker} /></Panel>
         <div className="flex flex-col gap-4">
           {held.length > 0 && (
             <Panel title="Sua posição" aside={held.length > 1 ? `Em ${held.length} carteiras` : held[0].portfolio_name}>
@@ -114,7 +114,7 @@ export function AssetClient({ ticker }: { ticker: string }) {
       {report !== null && (
         <Panel title={`Análise de ${ticker}`} aside={writing ? "Escrevendo" : "Escrita por IA com os dados desta tela. Pode conter erros."}>
           {report ? (
-            <div aria-live="polite" className="text-[14.5px] leading-[1.7] max-w-[75ch] text-[var(--text-secondary)] [&_h1]:text-[16px] [&_h2]:text-[16px] [&_h3]:text-[15px] [&_:is(h1,h2,h3)]:font-semibold [&_:is(h1,h2,h3)]:mt-5 [&_:is(h1,h2,h3)]:mb-1.5 [&_:is(h1,h2,h3,strong)]:text-[var(--text-primary)] [&_p]:my-2.5 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-1"><ReactMarkdown>{report}</ReactMarkdown></div>
+            <div aria-live="polite" className="max-w-[72ch]"><Prose>{report}</Prose></div>
           ) : <div className="flex flex-col gap-2">{["w-3/4", "w-full", "w-2/3"].map((w) => <Skeleton key={w} className={`h-4 ${w}`} />)}</div>}
         </Panel>
       )}

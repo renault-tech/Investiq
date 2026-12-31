@@ -36,14 +36,14 @@ export function RiskProfileCard({ allocation }: { allocation: AllocationSlice[] 
           );
         })}
       </div>
-      {selected && real !== null && gap !== null && (
+      {real !== null && (
         <div className="mt-6">
           <div className="flex items-baseline justify-between text-[13px]"><span className="text-[var(--text-secondary)]">Em renda variável</span><span className="font-semibold tabular-nums">{Math.round(real)}%</span></div>
           <div className="relative h-2 rounded-full bg-[var(--surface-3)] mt-2">
             <span className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)]" style={{ width: `${real}%` }} />
-            <span className="absolute -top-1 h-4 w-0.5 rounded bg-[var(--text-primary)]" style={{ left: `${selected.risk}%` }} />
+            {selected && <span className="absolute -top-1 h-4 w-0.5 rounded bg-[var(--text-primary)]" style={{ left: `${selected.risk}%` }} />}
           </div>
-          <p className="text-[13px] mt-3">{Math.abs(gap) <= 10 ? "Sua carteira combina com o perfil." : gap > 0 ? "Sua carteira arrisca mais do que o perfil sugere." : "Sua carteira arrisca menos do que o perfil permite."}</p>
+          <p className="text-[13px] mt-3">{gap === null ? "Escolha um perfil para comparar com a sua carteira." : Math.abs(gap) <= 10 ? "Sua carteira combina com o perfil." : gap > 0 ? "Sua carteira arrisca mais do que o perfil sugere." : "Sua carteira arrisca menos do que o perfil permite."}</p>
         </div>
       )}
       <p className="mt-auto pt-4 text-[12.5px] text-[var(--text-muted)]">{selected ? `Referência para ${selected.label.toLowerCase()}: cerca de ${selected.risk}%. ` : ""}Serve de estudo, não é recomendação.</p>

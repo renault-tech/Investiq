@@ -18,7 +18,7 @@ class PortfolioAnalysis(Base):
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
 
     portfolio    = relationship("Portfolio", back_populates="analyses")
-    messages     = relationship("AnalysisMessage", back_populates="analysis", order_by="AnalysisMessage.created_at")
+    messages     = relationship("AnalysisMessage", back_populates="analysis", cascade="all, delete-orphan", order_by="AnalysisMessage.created_at")
 
 
 class AnalysisMessage(Base):

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { rememberSession } from "./session-hint";
 // "localhost", not "127.0.0.1": the refresh_token cookie is SameSite=Lax,
 // and 127.0.0.1/localhost count as different sites for that policy even on
 // the same machine — a request from a page served on localhost:3000 to an
@@ -57,8 +58,12 @@ export async function logout(): Promise<void> {
     // below so the user isn't stuck "logged in" on a dead session.
   } finally {
     clearAccessToken();
+    rememberSession(false);
   }
 }
+
+/** Rotas do app exigem sessão; as públicas mostram o próprio erro. */
+const PUBLIC_PAGES = /^\/(login|register|forgot-password|reset-password|verify-email|termos|privacidade|offline)?\/?$/;
 
 apiClient.interceptors.response.use(
   (res) => res,
@@ -78,11 +83,10 @@ apiClient.interceptors.response.use(
         return apiClient(original);
       } catch {
         clearAccessToken();
-        // Já estar numa tela de autenticação significa que o refresh falhou
-        // durante o próprio login/registro — redirecionar dali recarregaria
-        // a página e apagaria o erro que o formulário está exibindo.
-        if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-          window.location.href = "/login";
+        const { pathname, search } = window.location;
+        if (!PUBLIC_PAGES.test(pathname)) {
+          rememberSession(false);
+          window.location.href = `/login?next=${encodeURIComponent(pathname + search)}`;
         }
       }
     }

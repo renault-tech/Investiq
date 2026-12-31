@@ -1,4 +1,5 @@
 import { apiClient } from "./api-client";
+import { downloadBlob } from "./download";
 
 export type QuickReportType = "monthly-summary" | "consolidated-statement" | "benchmark-performance" | "tax-report";
 
@@ -14,19 +15,10 @@ export interface GeneratedReport {
 
 export const REPORT_TYPE_LABELS: Record<GeneratedReport["report_type"], string> = {
   monthly_summary: "Resumo mensal",
-  consolidated_statement: "Extrato consolidado",
-  benchmark_performance: "Rentabilidade vs benchmarks",
-  tax_report: "Relatório fiscal",
+  consolidated_statement: "Extrato completo",
+  benchmark_performance: "Rentabilidade e índices",
+  tax_report: "Impostos do ano",
 };
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.URL.revokeObjectURL(url);
-}
 
 /** Gera um dos 4 relatórios rápidos e já dispara o download — o backend
  * persiste uma cópia em generated_reports como efeito colateral, é o que

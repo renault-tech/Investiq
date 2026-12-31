@@ -7,7 +7,7 @@ from src.shared.schema_base import AppModel as BaseModel
 DISCLAIMER = (
     "Cálculo cobre apenas ações brasileiras e FIIs em operações comuns (swing trade), pelo método de "
     "custo médio ponderado exigido pela Receita Federal. Day trade (compra e venda no mesmo dia), ativos "
-    "no exterior, criptomoedas, ETFs e renda fixa não entram nesta apuração — confira-os separadamente. "
+    "no exterior, criptomoedas, ETFs e renda fixa não entram nesta apuração. Confira-os separadamente. "
     "Não substitui a orientação de um contador."
 )
 

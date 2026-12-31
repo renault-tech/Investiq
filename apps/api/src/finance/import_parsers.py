@@ -190,7 +190,7 @@ def _parse_csv_date(raw: str) -> datetime:
             return parsed.replace(hour=12, tzinfo=timezone.utc)
         except ValueError:
             continue
-    raise ValidationError(f"Data '{raw}' não reconhecida — use AAAA-MM-DD ou DD/MM/AAAA")
+    raise ValidationError(f"Data '{raw}' não reconhecida. Use AAAA-MM-DD ou DD/MM/AAAA")
 
 
 def parse_csv(content: str) -> list[ParsedRow]:

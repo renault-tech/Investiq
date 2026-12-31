@@ -3,7 +3,7 @@
 import { ButtonHTMLAttributes, forwardRef } from "react";
 import { Loader2 } from "lucide-react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost";
 export type ButtonSize = "sm" | "md";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -18,6 +18,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "border border-[var(--border)] bg-[var(--control)] text-[var(--text-primary)] hover:bg-[var(--surface-3)] disabled:opacity-50",
   ghost:
     "text-[var(--text-secondary)] hover:bg-[var(--surface-2)] disabled:opacity-50",
+  "danger-ghost": "text-[var(--danger)] hover:bg-[var(--surface-2)] disabled:opacity-50",
   danger: "bg-[var(--danger)] text-[var(--on-danger)] hover:opacity-90 disabled:opacity-50",
 };
 

@@ -10,18 +10,7 @@ import { useUIStore } from "@/store/useUIStore";
 import { useUserStore } from "@/store/useUserStore";
 import { NAV_GROUPS, activeNavHref } from "@/lib/nav-items";
 import { AccountMenu, Avatar, useThemeToggle } from "./AccountMenu";
-
-export function Logo({ size = 30 }: { size?: number }) {
-  return (
-    <span
-      aria-hidden
-      className="flex items-center justify-center flex-shrink-0 font-bold tracking-[-.05em] bg-[var(--accent)] text-[var(--on-accent)]"
-      style={{ width: size, height: size, borderRadius: size * 0.3, fontSize: size * 0.44 }}
-    >
-      iQ
-    </span>
-  );
-}
+import { Logo } from "./Logo";
 
 const ICON_BUTTON = "w-9 h-9 rounded-[10px] flex items-center justify-center flex-shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-2)] transition-colors";
 

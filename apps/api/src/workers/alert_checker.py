@@ -9,8 +9,9 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import redis.asyncio as aioredis
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
+from src.auth.models import UserSettings
 from src.config import settings
 from src.database import AsyncSessionLocal
 from src.portfolio.models import PriceAlert, Asset
@@ -50,6 +51,8 @@ async def alert_checker_job() -> None:
             result = await db.execute(
                 select(PriceAlert, Asset)
                 .join(Asset, Asset.id == PriceAlert.asset_id)
+                .outerjoin(UserSettings, UserSettings.user_id == PriceAlert.user_id)
+                .where(func.coalesce(UserSettings.notify_price_alerts, True))
                 .where(PriceAlert.is_active.is_(True))
                 .where(PriceAlert.triggered_at.is_(None))
                 .where(Asset.last_price.is_not(None))

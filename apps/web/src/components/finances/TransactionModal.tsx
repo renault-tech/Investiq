@@ -51,8 +51,8 @@ export function TransactionModal({ editing, preset, onClose }: TransactionModalP
   const createCategory = useCreateCategory();
 
   const [type, setType] = useState<TxnType>(editing?.transaction_type ?? preset?.type ?? "expense");
-  const [amount, setAmount] = useState<number | null>(editing?.amount ?? null);
-  const [description, setDescription] = useState(editing?.description ?? "");
+  const [amount, setAmount] = useState<number | null>(editing?.amount ?? preset?.amount ?? null);
+  const [description, setDescription] = useState(editing?.description ?? preset?.description ?? "");
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [showNotes, setShowNotes] = useState(!!editing?.notes);
   const [categoryId, setCategoryId] = useState(editing?.category_id ?? "");

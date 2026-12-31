@@ -5,6 +5,7 @@
  * entre elas geraria documentos diferentes para a mesma escolha.
  */
 import { apiClient } from "@/lib/api-client";
+import { downloadBlob } from "./download";
 
 export type ReportFormat = "pdf" | "xlsx";
 
@@ -62,12 +63,7 @@ export async function downloadReport(options: ReportOptions): Promise<void> {
     params: reportQueryParams(options),
     responseType: "blob",
   });
-  const blobUrl = window.URL.createObjectURL(res.data as Blob);
-  const link = document.createElement("a");
-  link.href = blobUrl;
-  link.download = reportFileName(options);
-  link.click();
-  window.URL.revokeObjectURL(blobUrl);
+  downloadBlob(res.data as Blob, reportFileName(options));
 }
 
 /** Últimos `count` meses, mais recente primeiro — "2026-08". */

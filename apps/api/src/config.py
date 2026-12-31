@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     JWT_PUBLIC_KEY: str = ""
     ENCRYPTION_KEY: str = ""
     RESEND_API_KEY: str = ""
+    # O remetente de teste da Resend só entrega ao dono da conta Resend. Para
+    # escrever aos clientes é preciso um domínio verificado lá.
+    EMAIL_FROM: str = "InvestIQ <onboarding@resend.dev>"
     FRONTEND_URL: str = "http://localhost:3000"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
@@ -53,6 +56,10 @@ class Settings(BaseSettings):
 
     def get_jwt_public(self) -> str:
         return _decode_pem(self.JWT_PUBLIC_KEY)
+
+    @property
+    def can_email_customers(self) -> bool:
+        return bool(self.RESEND_API_KEY) and "@resend.dev" not in self.EMAIL_FROM
 
     @property
     def is_https_deploy(self) -> bool:

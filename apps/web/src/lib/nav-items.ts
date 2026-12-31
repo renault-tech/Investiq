@@ -46,6 +46,7 @@ export const SECONDARY_NAV: NavItem[] = [
   { href: "/finances/analise", label: "Análise de gastos", icon: PieChart },
   { href: "/finances/planejamento", label: "Planejamento", icon: Telescope },
   { href: "/finances/importar", label: "Importar extrato", icon: Upload },
+  { href: "/analysis", label: "Análise da carteira", icon: FileText },
   { href: "/settings", label: "Configurações", icon: Settings },
   { href: "/ajuda", label: "Ajuda", icon: BookOpen },
 ];

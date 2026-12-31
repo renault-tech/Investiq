@@ -111,3 +111,20 @@ def test_custo_medio_ponderado_em_duas_compras_antes_da_venda():
     row = results[0]
     # ganho = (25 - 15) * 2000 = 20.000
     assert row["gross_result"] == Decimal("20000")
+
+
+def test_desdobramento_posterior_nao_muda_a_posicao_declarada_no_fim_do_ano():
+    from datetime import date
+
+    txns = [_txn("buy", "100", "40", when="2025-03-01"), _txn("split", "100", "0", when="2026-02-01")]
+    positions = [_position("VALE3", STOCK_CLASS, txns)]
+    assert _replay(positions, as_of=date(2025, 12, 31))["positions"]["VALE3"]["quantity"] == Decimal("100")
+    assert _replay(positions)["positions"]["VALE3"]["quantity"] == Decimal("200")
+
+
+def test_vencimento_do_darf_cai_em_dia_util():
+    from src.taxes.service import _darf_due_date
+
+    assert _darf_due_date("2026-01").isoformat() == "2026-02-27"  # 28/02 é sábado
+    assert _darf_due_date("2026-11").isoformat() == "2026-12-30"  # 31/12 sem expediente bancário
+    assert _darf_due_date("2026-12").isoformat() == "2027-01-29"

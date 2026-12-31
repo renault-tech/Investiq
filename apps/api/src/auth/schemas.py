@@ -22,6 +22,48 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class LoginResponse(BaseModel):
+    """Com verificação em duas etapas não há token ainda: volta um bilhete de
+    cinco minutos para trocar, junto com o código, em /auth/login/2fa."""
+    access_token: str | None = None
+    token_type: str = "bearer"
+    two_factor_ticket: str | None = None
+
+
+class TwoFactorLoginRequest(BaseModel):
+    ticket: str = Field(max_length=2048)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class PasswordConfirmation(BaseModel):
+    password: str = Field(max_length=256)
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+
+
+class TwoFactorCode(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class TwoFactorDisableRequest(PasswordConfirmation, TwoFactorCode):
+    pass
+
+
+class RecoveryCodesResponse(BaseModel):
+    recovery_codes: list[str]
+
+
+class DeleteAccountRequest(PasswordConfirmation):
+    code: str | None = Field(default=None, max_length=20)
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str = Field(max_length=2048)
+
+
 class UserResponse(BaseModel):
     id: str
     email: str
@@ -29,6 +71,11 @@ class UserResponse(BaseModel):
     role: str
     is_verified: bool
     plan: str
+    two_factor_enabled: bool = False
+    recovery_codes_left: int = 0
+    # Falso quando o servidor não consegue escrever para clientes: aí a tela
+    # não pede uma confirmação que nunca vai chegar.
+    can_verify_email: bool = False
 
 
 class ForgotPasswordRequest(BaseModel):

@@ -24,7 +24,7 @@ def parse_invoice_file(file_name: str, content: bytes) -> str:
         return _parse_pdf(content)
     if lower.endswith((".csv", ".txt")):
         return _parse_csv(content)
-    raise InvoiceParseError("Formato não suportado — envie PDF ou CSV")
+    raise InvoiceParseError("Formato não suportado. Envie PDF ou CSV")
 
 
 def _parse_pdf(content: bytes) -> str:

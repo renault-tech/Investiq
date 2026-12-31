@@ -1,227 +1,150 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, FileWarning, Receipt } from "lucide-react";
-import { useTaxApuration, useDarfList, useInformeRendimentos } from "@/hooks/useTaxes";
-import { formatBRLExact, assetTypeLabel } from "@/components/charts/chartTheme";
-import { formatQuantity } from "@/lib/number-format";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { CalendarPlus, Download } from "lucide-react";
+import { useQuickGenerateReport } from "@/hooks/useGeneratedReports";
 import { useMask } from "@/hooks/useMask";
+import { useDarfList, useInformeRendimentos, useTaxApuration } from "@/hooks/useTaxes";
+import { buildDarfs } from "@/lib/darf";
+import { formatBR, monthLabel, relativeDay, todayISO } from "@/lib/dates";
+import { formatBRL } from "@/lib/money";
+import { formatQuantity } from "@/lib/number-format";
+import { useUIStore } from "@/store/useUIStore";
+import { assetTypeLabel } from "@/components/charts/chartTheme";
+import { Button } from "@/components/ui/Button";
+import { Panel } from "@/components/ui/Panel";
+import { Segmented } from "@/components/ui/Segmented";
+import { Skeleton } from "@/components/ui/Skeleton";
 
-const CURRENT_YEAR = new Date().getFullYear();
-const YEAR_OPTS = [CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2, CURRENT_YEAR - 3];
-
-function monthLabel(month: string): string {
-  const [y, m] = month.split("-");
-  const d = new Date(Number(y), Number(m) - 1, 1);
-  const label = d.toLocaleDateString("pt-BR", { month: "short", year: "numeric" });
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
+const EXEMPTION = 20_000;
+const TH = "px-3 py-2 text-[12.5px] font-medium text-[var(--text-muted)] whitespace-nowrap text-right first:text-left first:pl-0 last:pr-0";
+const TD = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap first:text-left first:pl-0 last:pr-0";
 
 export function TaxesClient() {
-  const [year, setYear] = useState(CURRENT_YEAR);
   const mask = useMask();
-  const { data: apuration, isLoading: apurationLoading } = useTaxApuration(year);
-  const { data: darf, isLoading: darfLoading } = useDarfList(year);
-  const { data: informe, isLoading: informeLoading } = useInformeRendimentos(year);
+  const money = (v: number) => mask(formatBRL(v));
+  const today = todayISO();
+  const thisYear = Number(today.slice(0, 4));
+  const [selected, setSelected] = useState(String(thisYear));
+  const year = Number(selected);
+  const { data: apuration, isLoading } = useTaxApuration(year);
+  const { data: darfList } = useDarfList(year);
+  const { data: informe } = useInformeRendimentos(year);
+  const generate = useQuickGenerateReport();
+  const openComposer = useUIStore((s) => s.openComposer);
+
+  const { darfs, carried } = buildDarfs(darfList?.items ?? []);
+  const months = apuration?.months ?? [];
+  const soldThisMonth = months.find((m) => m.month === today.slice(0, 7) && m.asset_class === "stock_br")?.total_sales ?? 0;
+  const left = EXEMPTION - soldThisMonth;
+
+  const totals = [
+    { label: `Imposto de ${year}`, value: apuration?.total_tax_due_year },
+    { label: "Prejuízo a compensar em ações", value: apuration?.loss_carry_forward_stock_br },
+    { label: "Prejuízo a compensar em FIIs", value: apuration?.loss_carry_forward_fii },
+    { label: "Proventos recebidos", value: informe?.dividends_total },
+  ];
+
+  // Sem vendas no ano, os três quadros dividem a linha em vez de sobrar um vazio.
+  const quiet = !isLoading && months.length === 0;
 
   return (
-    <div className="p-[26px_30px_60px] flex flex-col gap-[18px]">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)]">Impostos & IR</h2>
-        <div className="flex rounded-[11px] border border-[var(--border)] overflow-hidden">
-          {YEAR_OPTS.map((y) => (
-            <button
-              key={y}
-              onClick={() => setYear(y)}
-              className="px-3 py-1.5 text-xs transition-colors"
-              style={{
-                background: year === y ? "var(--surface-3)" : "transparent",
-                color: year === y ? "var(--text-primary)" : "var(--text-secondary)",
-              }}
-            >
-              {y}
-            </button>
-          ))}
-        </div>
+    <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented ariaLabel="Ano" value={selected} onChange={setSelected} options={[0, 1, 2, 3].map((n) => ({ value: String(thisYear - n), label: String(thisYear - n) }))} />
+        <Button variant="secondary" size="sm" loading={generate.isPending} onClick={() => generate.mutate({ type: "tax-report", params: { year }, fileName: `impostos-${year}.csv` })}><Download size={15} aria-hidden /> Baixar o ano em CSV</Button>
       </div>
 
-      <div className="flex items-start gap-2.5 border border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] rounded-[var(--radius-card-sm)] p-4">
-        <AlertTriangle size={16} className="text-[var(--warning)] flex-shrink-0 mt-0.5" />
-        <p className="text-[12px] leading-[1.55] text-[var(--text-secondary)]">
-          {apuration?.disclaimer ??
-            "Cálculo cobre apenas ações brasileiras e FIIs em operações comuns (swing trade). Day trade, ativos no exterior, cripto, ETFs e renda fixa ficam de fora. Não substitui a orientação de um contador."}
-        </p>
-      </div>
+      <Panel>
+        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5">
+          {totals.map((t) => <div key={t.label}><dt className="text-[13px] text-[var(--text-secondary)]">{t.label}</dt><dd className="text-[clamp(18px,1.6vw,26px)] font-semibold tracking-[-.03em] tabular-nums mt-0.5">{t.value === undefined ? <Skeleton className="h-7 w-28" /> : money(t.value)}</dd></div>)}
+        </dl>
+      </Panel>
 
-      {/* Prejuízo a compensar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
-        <div className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
-          <div className="text-[11.5px] text-[var(--text-secondary)]">Prejuízo a compensar — Ações BR</div>
-          <div className="text-[22px] font-semibold mt-1 tracking-[-.03em] text-[var(--text-primary)]">
-            {apuration ? mask(formatBRLExact(apuration.loss_carry_forward_stock_br)) : "—"}
-          </div>
-        </div>
-        <div className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-5 shadow-[var(--shadow)]">
-          <div className="text-[11.5px] text-[var(--text-secondary)]">Prejuízo a compensar — FIIs</div>
-          <div className="text-[22px] font-semibold mt-1 tracking-[-.03em] text-[var(--text-primary)]">
-            {apuration ? mask(formatBRLExact(apuration.loss_carry_forward_fii)) : "—"}
-          </div>
-        </div>
-      </div>
-
-      {/* Apuração e DARF lado a lado em telas largas — empilhados, dois
-          estados vazios ocupavam a altura de uma tela inteira. */}
-      <div className="grid gap-[18px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
-      {/* Apuração mensal */}
-      <section className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
-        <div className="text-sm font-semibold text-[var(--text-primary)] mb-1">Apuração mensal</div>
-        <div className="text-[11.5px] text-[var(--text-secondary)] mb-4">
-          Resultado realizado em vendas, mês a mês, custo médio ponderado
-        </div>
-        {apurationLoading ? (
-          <div className="h-40 rounded-lg bg-[var(--surface-2)] animate-pulse" />
-        ) : !apuration || apuration.months.length === 0 ? (
-          <EmptyState size="sm" icon={Receipt} title="Nenhuma venda de ações ou FIIs neste ano." description="A apuração aparece aqui assim que houver uma venda registrada em Investimentos." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px] border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--border)]">
-                  {["Mês", "Classe", "Vendido", "Resultado", "Isento", "Base tributável", "Imposto"].map((h) => (
-                    <th key={h} className="px-2.5 py-2.5 text-[11px] font-medium text-[var(--text-muted)] whitespace-nowrap text-right first:text-left">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {apuration.months.map((r) => {
-                  const resultColor = r.gross_result >= 0 ? "var(--accent)" : "var(--danger)";
-                  return (
-                    <tr key={`${r.month}-${r.asset_class}`} className="border-b border-[var(--border)] hover:bg-[var(--surface-2)]">
-                      <td className="px-2.5 py-2.5 text-left text-[var(--text-primary)] whitespace-nowrap">{monthLabel(r.month)}</td>
-                      <td className="px-2.5 py-2.5 text-right text-[var(--text-secondary)]">{assetTypeLabel(r.asset_class)}</td>
-                      <td className="px-2.5 py-2.5 text-right tabular-nums text-[var(--text-secondary)]">{mask(formatBRLExact(r.total_sales))}</td>
-                      <td className="px-2.5 py-2.5 text-right tabular-nums font-medium" style={{ color: resultColor }}>{mask(formatBRLExact(r.gross_result))}</td>
-                      <td className="px-2.5 py-2.5 text-right">
-                        {r.exempt && (
-                          <span className="px-1.5 py-0.5 rounded text-[11px] font-medium" style={{ background: "var(--glow)", color: "var(--accent)" }}>
-                            isento
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-2.5 py-2.5 text-right tabular-nums text-[var(--text-secondary)]">{mask(formatBRLExact(r.taxable_base))}</td>
-                      <td className="px-2.5 py-2.5 text-right tabular-nums font-semibold text-[var(--text-primary)]">{mask(formatBRLExact(r.tax_due))}</td>
+      <div className={`grid gap-4 ${quiet ? "lg:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]" : "xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]"}`}>
+        <Panel title="Mês a mês" className={quiet ? "" : "xl:row-span-2"}>
+          {isLoading ? <Skeleton className="h-40" /> : months.length === 0 ? (
+            <p className="text-[13.5px] text-[var(--text-secondary)]">Nenhuma venda de ações ou FIIs em {year}. Ao lançar uma venda em Investimentos, o resultado do mês aparece aqui.</p>
+          ) : (
+            <div className="overflow-x-auto [scrollbar-width:thin]">
+              <table className="w-full text-[13.5px]">
+                <thead><tr className="border-b border-[var(--border)]">{["Mês", "Vendido", "Resultado", "Prejuízo usado", "Base", "Imposto"].map((h) => <th key={h} className={TH}>{h}</th>)}</tr></thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {months.map((r) => (
+                    <tr key={`${r.month}-${r.asset_class}`}>
+                      <td className={TD}><span className="block">{monthLabel(r.month)}</span><span className="block text-[12.5px] text-[var(--text-muted)]">{assetTypeLabel(r.asset_class)}</span></td>
+                      <td className={TD}>{money(r.total_sales)}</td>
+                      <td className={`${TD} font-medium`} style={{ color: r.gross_result >= 0 ? "var(--accent)" : "var(--danger)" }}>{money(r.gross_result)}</td>
+                      <td className={`${TD} text-[var(--text-secondary)]`}>{money(Math.max(0, r.loss_carried_in - r.loss_carried_out))}</td>
+                      <td className={`${TD} text-[var(--text-secondary)]`}>{r.exempt ? "Isento" : money(r.taxable_base)}</td>
+                      <td className={`${TD} font-semibold`}>{money(r.tax_due)}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* DARF */}
-      <section data-tour="tax-darf" className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
-        <div className="text-sm font-semibold text-[var(--text-primary)] mb-1">DARF do ano</div>
-        <div className="text-[11.5px] text-[var(--text-secondary)] mb-4">
-          Meses com imposto a pagar — confirme o vencimento e o código no e-CAC antes de pagar
-        </div>
-        {darfLoading ? (
-          <div className="h-24 rounded-lg bg-[var(--surface-2)] animate-pulse" />
-        ) : !darf || darf.items.length === 0 ? (
-          <EmptyState size="sm" icon={FileWarning} title="Nenhum DARF devido neste ano." description="Ou tudo caiu na isenção de R$20 mil/mês, ou não houve ganho tributável." />
-        ) : (
-          <ul className="flex flex-col gap-2.5">
-            {darf.items.map((item) => (
-              <li key={`${item.month}-${item.asset_class}`} className="flex items-center gap-3 p-3.5 rounded-[12px] border border-[var(--border)]">
-                <div className="w-9 h-9 rounded-[10px] bg-[var(--surface-2)] flex items-center justify-center flex-shrink-0">
-                  <Receipt size={16} className="text-[var(--text-secondary)]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
-                    {monthLabel(item.month)} · {assetTypeLabel(item.asset_class)} · código {item.codigo_receita}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
-                    vencimento (aprox.) {new Date(`${item.vencimento}T12:00:00`).toLocaleDateString("pt-BR")}
-                  </div>
-                </div>
-                <span className="text-[14px] font-semibold tabular-nums text-[var(--text-primary)]">{mask(formatBRLExact(item.valor))}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      </div>
-
-      {/* Informe de rendimentos */}
-      <section data-tour="tax-informe" className="border border-[var(--border)] bg-[var(--card)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow)]">
-        <div className="text-sm font-semibold text-[var(--text-primary)] mb-1">Informe de rendimentos</div>
-        <div className="text-[11.5px] text-[var(--text-secondary)] mb-4">
-          {informe ? `Resumo para a declaração — posição em ${new Date(`${informe.snapshot_date}T12:00:00`).toLocaleDateString("pt-BR")}` : "Resumo para a declaração"}
-        </div>
-        {informeLoading || !informe ? (
-          <div className="h-40 rounded-lg bg-[var(--surface-2)] animate-pulse" />
-        ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
-              <div>
-                <div className="text-[11px] text-[var(--text-secondary)]">Dividendos recebidos</div>
-                <div className="text-[16px] font-semibold text-[var(--text-primary)] mt-0.5">{mask(formatBRLExact(informe.dividends_total))}</div>
-              </div>
-              <div>
-                <div className="text-[11px] text-[var(--text-secondary)]">Total vendido — Ações BR</div>
-                <div className="text-[16px] font-semibold text-[var(--text-primary)] mt-0.5">{mask(formatBRLExact(informe.sales_stock_br_total))}</div>
-              </div>
-              <div>
-                <div className="text-[11px] text-[var(--text-secondary)]">Total vendido — FIIs</div>
-                <div className="text-[16px] font-semibold text-[var(--text-primary)] mt-0.5">{mask(formatBRLExact(informe.sales_fii_total))}</div>
-              </div>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          )}
+        </Panel>
 
-            {informe.positions_snapshot.length > 0 && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13px] border-collapse">
-                  <thead>
-                    <tr className="border-b border-[var(--border)]">
-                      {["Ativo", "Classe", "Qtd", "Custo total (bens e direitos)"].map((h) => (
-                        <th key={h} className="px-2.5 py-2 text-[11px] font-medium text-[var(--text-muted)] whitespace-nowrap text-right first:text-left">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {informe.positions_snapshot.map((p) => (
-                      <tr key={p.ticker} className="border-b border-[var(--border)]">
-                        <td className="px-2.5 py-2 text-left font-medium text-[var(--text-primary)]">{p.ticker}</td>
-                        <td className="px-2.5 py-2 text-right text-[var(--text-secondary)]">{assetTypeLabel(p.asset_type)}</td>
-                        <td className="px-2.5 py-2 text-right tabular-nums text-[var(--text-secondary)]">{formatQuantity(p.quantity)}</td>
-                        <td className="px-2.5 py-2 text-right tabular-nums text-[var(--text-primary)]">{mask(formatBRLExact(p.total_cost))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {informe.dividends_by_asset.length > 0 && (
-              <div className="mt-5 pt-4 border-t border-[var(--border)]">
-                <div className="text-[12px] font-medium text-[var(--text-secondary)] mb-2">Dividendos por ativo</div>
-                <ul className="grid sm:grid-cols-2 xl:grid-cols-4 gap-x-8 gap-y-1.5">
-                  {informe.dividends_by_asset.slice(0, 8).map((d) => (
-                    <li key={d.ticker} className="flex justify-between text-[12.5px] border-b border-[var(--border)] pb-1.5">
-                      <span className="text-[var(--text-secondary)]">{d.ticker}</span>
-                      <span className="tabular-nums text-[var(--text-primary)]">{mask(formatBRLExact(d.total))}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
+        {year === thisYear && (
+          <Panel title="Isenção deste mês">
+            <p className="text-[13.5px] text-[var(--text-secondary)]">{left >= 0 ? <>Você ainda pode vender <b className="font-semibold text-[var(--text-primary)] tabular-nums">{money(left)}</b> em ações sem pagar imposto sobre o lucro.</> : <>As vendas de ações passaram de {formatBRL(EXEMPTION)}, então o lucro do mês é tributado.</>}</p>
+            <div className="h-2 rounded-full bg-[var(--surface-3)] overflow-hidden mt-4"><div className="h-full rounded-full" style={{ width: `${Math.min(100, (soldThisMonth / EXEMPTION) * 100)}%`, background: left >= 0 ? "var(--accent)" : "var(--warning)" }} /></div>
+            <p className="text-[12.5px] text-[var(--text-muted)] mt-2 tabular-nums">{money(soldThisMonth)} vendidos de {formatBRL(EXEMPTION)}. FIIs não têm isenção.</p>
+          </Panel>
         )}
-      </section>
+
+        <Panel title="DARF a pagar" data-tour="tax-darf">
+          {darfs.length === 0 ? <p className="text-[13.5px] text-[var(--text-secondary)]">Nenhum imposto devido em {year}.</p> : (
+            <ul className="divide-y divide-[var(--border)] -my-2">
+              {darfs.map((d) => (
+                <li key={d.month} className="py-3">
+                  <div className="flex items-baseline justify-between gap-3"><span className="text-[13.5px] font-medium">Vendas de {monthLabel(d.month).toLowerCase()}</span><span className="text-[15px] font-semibold tabular-nums">{money(d.amount)}</span></div>
+                  <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5">Código {d.code}, vence {formatBR(d.dueDate)}{d.dueDate >= today ? ` (${relativeDay(d.dueDate)})` : ""}</p>
+                  {d.parts.length > 1 && <p className="text-[12.5px] text-[var(--text-secondary)] mt-0.5">{d.parts.map((p) => `${p.label} ${money(p.amount)}`).join(", ")}</p>}
+                  <button type="button" onClick={() => openComposer({ type: "expense", description: `DARF ${d.code} de ${monthLabel(d.month).toLowerCase()}`, amount: Math.round(d.amount * 100) / 100, date: d.dueDate })} className="inline-flex items-center gap-1.5 min-h-8 mt-1 text-[13px] text-[var(--accent)] hover:underline"><CalendarPlus size={15} aria-hidden /> Lançar nas contas a pagar</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {carried > 0 && <p className="text-[12.5px] text-[var(--text-secondary)] mt-4">{money(carried)} ficam para o próximo mês com imposto: a Receita não aceita DARF abaixo de {formatBRL(10)}.</p>}
+        </Panel>
+      </div>
+
+      <Panel title="Para a declaração" data-tour="tax-informe" aside={informe ? `Posição em ${formatBR(informe.snapshot_date)}` : undefined}>
+        {!informe ? <Skeleton className="h-40" /> : (
+          <div className="grid gap-x-10 gap-y-7 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+            <div className="min-w-0">
+              <h3 className="text-[13px] text-[var(--text-secondary)] mb-2">Bens e direitos, pelo que você pagou</h3>
+              {informe.positions_snapshot.length === 0 ? <p className="text-[13.5px] text-[var(--text-secondary)]">Nenhuma ação ou FII nesta data.</p> : (
+                <div className="overflow-x-auto [scrollbar-width:thin]">
+                  <table className="w-full text-[13.5px]">
+                    <thead><tr className="border-b border-[var(--border)]">{["Ativo", "Quantidade", "Preço médio", "Custo total"].map((h) => <th key={h} className={TH}>{h}</th>)}</tr></thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {informe.positions_snapshot.map((p) => (
+                        <tr key={p.ticker}>
+                          <td className={TD}><span className="font-medium">{p.ticker}</span> <span className="text-[12.5px] text-[var(--text-muted)]">{assetTypeLabel(p.asset_type)}</span></td>
+                          <td className={TD}>{mask(formatQuantity(p.quantity))}</td>
+                          <td className={`${TD} text-[var(--text-secondary)]`}>{money(p.avg_cost)}</td>
+                          <td className={`${TD} font-medium`}>{money(p.total_cost)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            <div>
+              <h3 className="text-[13px] text-[var(--text-secondary)] mb-2">Proventos por ativo</h3>
+              {informe.dividends_by_asset.length === 0 ? <p className="text-[13.5px] text-[var(--text-secondary)]">Nenhum provento lançado em {year}.</p> : (
+                <dl className="divide-y divide-[var(--border)]">{informe.dividends_by_asset.map((d) => <div key={d.ticker} className="flex justify-between py-2 text-[13.5px]"><dt>{d.ticker}</dt><dd className="tabular-nums font-medium">{money(d.total)}</dd></div>)}</dl>
+              )}
+            </div>
+          </div>
+        )}
+      </Panel>
+
+      <p className="text-[12.5px] text-[var(--text-muted)] max-w-[90ch]">A conta cobre vendas comuns de ações brasileiras e FIIs, pelo preço médio. Day trade, ativos no exterior, cripto, ETFs e renda fixa têm outras regras e ficam de fora. Confira com um contador antes de declarar.</p>
     </div>
   );
 }

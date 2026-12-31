@@ -66,7 +66,10 @@ export function TraderClient() {
       <MarketStrip selected={ticker} onSelect={setChosen} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(300px,3fr)_minmax(0,9fr)]">
-        <Panel className="max-lg:order-last"><Watchlist selected={ticker} onSelect={setChosen} /></Panel>
+        <div className="max-lg:order-last flex flex-col gap-4">
+          <Panel className="flex-1"><Watchlist selected={ticker} onSelect={setChosen} /></Panel>
+          <PriceAlerts />
+        </div>
         <Panel>
           <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
             <div className="min-w-0">
@@ -88,7 +91,7 @@ export function TraderClient() {
         </Panel>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         <Panel title="Movimentos na sua lista">
           {signals.length === 0 ? <p className="text-[13.5px] text-[var(--text-secondary)]">{watchlist.length ? "Nada fora do comum nos ativos que você acompanha." : "Adicione ativos à lista para ver aqui quando um deles fugir do normal."}</p> : (
             <ul className="divide-y divide-[var(--border)] -my-2">
@@ -104,8 +107,7 @@ export function TraderClient() {
           )}
           <p className="text-[12.5px] text-[var(--text-muted)] mt-4">Descrevem o preço, não são recomendação de compra ou venda.</p>
         </Panel>
-        <PriceAlerts />
-        <Panel title="Últimas vendas" className="md:max-xl:col-span-2">
+        <Panel title="Últimas vendas">
           {sales.length === 0 ? <p className="text-[13.5px] text-[var(--text-secondary)]">Quando você lançar uma venda, o lucro ou prejuízo dela aparece aqui.</p> : (
             <ul className="divide-y divide-[var(--border)] -my-2">
               {sales.map((s) => (

@@ -1,7 +1,7 @@
 "use client";
 
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { formatBRLCompact } from "@/components/charts/chartTheme";
+import { axisTicks, formatBRLCompact } from "@/components/charts/chartTheme";
 import { useMask } from "@/hooks/useMask";
 import { formatBR, formatDay, monthLabel, monthTicks } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
@@ -15,12 +15,13 @@ export function WorthChart({ points }: { points: WorthPoint[] }) {
   const months = new Set(points.map((p) => p.date.slice(0, 7))).size;
   const long = months > 3;
   const ticks = long ? monthTicks(points.map((p) => p.date)) : undefined;
+  const worth = axisTicks(points.flatMap((p) => [p.value, p.invested]));
   return (
     <ResponsiveContainer width="100%" height="100%">
       <ComposedChart data={points} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
         <CartesianGrid stroke="var(--grid-line)" vertical={false} />
         <XAxis dataKey="date" ticks={ticks} tickFormatter={(d: string) => (long ? monthLabel(d.slice(0, 7), { short: true }) : formatDay(d.slice(0, 10)))} tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={long ? 4 : 36} />
-        <YAxis domain={["auto", "auto"]} tickFormatter={(v: number) => mask(nb(formatBRLCompact(v)))} tick={TICK} tickLine={false} axisLine={false} width={72} tickCount={4} />
+        <YAxis domain={[worth[0], worth[worth.length - 1]]} ticks={worth} tickFormatter={(v: number) => mask(nb(formatBRLCompact(v)))} tick={TICK} tickLine={false} axisLine={false} width={72} />
         <Tooltip
           cursor={{ stroke: "var(--border-strong)" }}
           content={({ active, payload }) => {

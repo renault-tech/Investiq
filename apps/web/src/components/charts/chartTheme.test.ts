@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatBRL, formatBRLCompact, formatPct, assetTypeLabel } from "./chartTheme";
+import { axisTicks, formatBRL, formatBRLCompact, formatPct, assetTypeLabel } from "./chartTheme";
 
 // Intl.NumberFormat("pt-BR", {style:"currency"}) separates "R$" from the
 // amount with a non-breaking space (U+00A0), not a regular space.
@@ -51,5 +51,18 @@ describe("assetTypeLabel", () => {
 
   it("falls back to the raw type when unknown", () => {
     expect(assetTypeLabel("mystery_type")).toBe("mystery_type");
+  });
+});
+
+describe("axisTicks", () => {
+  it("usa divisões redondas que cobrem todos os valores", () => {
+    expect(axisTicks([71_500, 99_600])).toEqual([70_000, 80_000, 90_000, 100_000]);
+    expect(axisTicks([0, 27_300])).toEqual([0, 10_000, 20_000, 30_000]);
+    expect(axisTicks([-1200, 3400])).toEqual([-2000, 0, 2000, 4000]);
+  });
+  it("aguenta valor único e lista vazia", () => {
+    expect(axisTicks([400]).length).toBeGreaterThan(1);
+    expect(axisTicks([0]).length).toBeGreaterThan(1);
+    expect(axisTicks([])).toEqual([]);
   });
 });

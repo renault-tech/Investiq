@@ -1,10 +1,11 @@
 """AI analysis endpoint — SSE streaming backed by user-configured LLM provider."""
 import logging
-from typing import Optional
+import uuid
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database import get_db
@@ -21,17 +22,36 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
+PROVIDER_NAMES = {"claude": "Claude", "openai": "OpenAI", "gemini": "Gemini"}
 
-import uuid
+# Descreve, não recomenda: indicar compra ou venda de um ativo específico é
+# atividade regulada pela CVM.
+ANALYSIS_PROMPT = """Você comenta carteiras de investimento para a própria pessoa que é dona dela.
+Escreva em português do Brasil, em frases curtas e linguagem comum. Quando um termo técnico for
+necessário, explique em poucas palavras. Use os números recebidos e não invente dados que não estão ali.
+Não diga para comprar, vender, manter ou trocar nenhum ativo, e não faça previsão de preço.
+
+Use exatamente estes títulos, nesta ordem:
+## Resumo
+## Composição
+## Riscos
+## O que olhar com calma
+
+Em "O que olhar com calma", faça de três a cinco perguntas que a pessoa pode responder para decidir
+por conta própria. Não acrescente aviso legal: a tela já mostra um."""
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=60_000)
+
 
 class AnalyzeRequest(BaseModel):
-    messages: list[dict]
-    system: Optional[str] = None
-    model: Optional[str] = None
-    max_tokens: int = 4096
-    temperature: float = 0.7
+    messages: list[ChatMessage] = Field(min_length=1, max_length=60)
+    system: Optional[str] = Field(default=None, max_length=60_000)
+    # Presente quando é a análise de uma carteira, e não uma conversa.
     portfolio_id: Optional[uuid.UUID] = None
-    previous_analyses: Optional[list[str]] = None
+    previous_analyses: Optional[list[str]] = Field(default=None, max_length=5)
 
 
 @router.post("/analyze")
@@ -53,7 +73,6 @@ async def analyze(
 
     preferred = user_settings.preferred_llm
     keys = get_decrypted_api_keys(user_settings)
-    model_override = body.model or user_settings.llm_model
 
     try:
         provider = get_llm_provider(
@@ -63,33 +82,20 @@ async def analyze(
             gemini_api_key=keys.get("gemini_api_key"),
         )
     except LLMProviderError as exc:
-        raise ValidationError(str(exc)) from exc
+        raise ValidationError(
+            f"Falta a chave de {PROVIDER_NAMES.get(preferred, preferred)}. Cadastre em Configurações, Inteligência artificial."
+        ) from exc
 
     system_prompt = body.system
-
-    if body.previous_analyses:
-        analyses_text = "\n---\n".join(body.previous_analyses)
-        system_prompt = f"""Você é um analista financeiro institucional. Ao gerar a análise, mantenha
-consistência com as análises anteriores do mesmo portfólio fornecidas abaixo.
-Estruture a resposta com os seguintes headers markdown exatos:
-## Contexto da Análise
-## Resumo Executivo
-## Composição
-## Riscos
-## Oportunidades
-## Recomendações
-
-Análises anteriores (do mais recente ao mais antigo):
----
-{analyses_text}
-"""
-
+    if body.portfolio_id:
+        system_prompt = ANALYSIS_PROMPT
+        if body.previous_analyses:
+            previous = "\n---\n".join(body.previous_analyses)
+            system_prompt += f"\n\nAnálises anteriores desta carteira, da mais nova para a mais antiga. Aponte o que mudou:\n{previous}"
 
     return make_sse_response(
         provider=provider,
-        messages=body.messages,
+        messages=[m.model_dump() for m in body.messages],
         system=system_prompt,
-        model=model_override,
-        max_tokens=body.max_tokens,
-        temperature=body.temperature,
+        model=user_settings.llm_model or None,
     )

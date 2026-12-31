@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useState } from "react";
 import Link from "next/link";
-import { apiClient } from "@/lib/api-client";
-import { Input } from "@/components/ui/Input";
+import { AUTH_LINK, AuthHeading, FormError } from "@/components/auth/AuthHeading";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { apiErrorMessage } from "@/lib/api-error";
+import { forgotPassword } from "@/lib/auth-api";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -12,75 +14,39 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      // The API always answers 200 here regardless of whether the email
-      // exists (so this can't be used to enumerate accounts) — only a
-      // genuine network/server failure should land in the catch below.
-      await apiClient.post("/auth/forgot-password", { email });
+      // A resposta é a mesma exista ou não a conta, para não revelar cadastros.
+      await forgotPassword(email.trim());
       setSent(true);
-    } catch {
-      setError("Não foi possível enviar agora. Verifique sua conexão e tente de novo.");
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setError(apiErrorMessage(err, "Não foi possível enviar agora. Confira sua conexão e tente de novo."));
     }
+    setLoading(false);
   }
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-[var(--background)] px-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-semibold text-[var(--navy)] dark:text-white">
-            Invest<span className="text-[var(--accent)]">IQ</span>
-          </h1>
-        </div>
-        <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-8 shadow-sm dark:shadow-none">
-          <h2 className="text-base font-medium text-[var(--text-primary)] mb-2">Recuperar senha</h2>
-          {sent ? (
-            <div className="text-center py-4">
-              <p className="text-sm text-[var(--text-secondary)] mb-1">Email enviado!</p>
-              <p className="text-xs text-[var(--text-muted)] mb-6">
-                Se o email existir, você receberá um link de recuperação.
-              </p>
-              <Link href="/login" className="text-xs text-[var(--navy)] dark:text-[var(--accent)] hover:underline transition-colors">
-                Voltar ao login
-              </Link>
-            </div>
-          ) : (
-            <>
-              <p className="text-xs text-[var(--text-muted)] mb-5">
-                Informe seu email para receber o link de redefinição.
-              </p>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <Input
-                  label="Email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  placeholder="seu@email.com"
-                />
-                {error && (
-                  <p className="text-[var(--danger)] text-xs bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-lg px-3 py-2">
-                    {error}
-                  </p>
-                )}
-                <Button type="submit" loading={loading} className="w-full">
-                  {loading ? "Enviando..." : "Enviar link"}
-                </Button>
-              </form>
-              <div className="mt-5 text-center">
-                <Link href="/login" className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors">
-                  Voltar ao login
-                </Link>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+  return sent ? (
+    <>
+      <AuthHeading title="Veja seu e-mail">
+        Se houver uma conta com {email}, o link para criar outra senha chega em alguns minutos e vale por uma hora.
+      </AuthHeading>
+      <p className="text-[13.5px] text-[var(--text-secondary)]">
+        Não chegou? Olhe a caixa de spam ou <button type="button" onClick={() => setSent(false)} className={AUTH_LINK}>tente outro e-mail</button>.
+      </p>
+      <p className="mt-6 text-[13.5px]"><Link href="/login" className={AUTH_LINK}>Voltar para o login</Link></p>
+    </>
+  ) : (
+    <>
+      <AuthHeading title="Esqueceu a senha?">Informe o e-mail da conta. Enviamos um link para você criar outra.</AuthHeading>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <Input label="E-mail" type="email" autoComplete="email" inputMode="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <FormError>{error}</FormError>
+        <Button type="submit" loading={loading} className="mt-1 h-11">Enviar link</Button>
+      </form>
+      <p className="mt-6 text-[13.5px]"><Link href="/login" className={AUTH_LINK}>Voltar para o login</Link></p>
+    </>
   );
 }

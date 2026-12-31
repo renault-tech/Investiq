@@ -13,6 +13,8 @@ export interface ComposerPreset {
   accountId?: string;
   cardId?: string;
   date?: string;
+  description?: string;
+  amount?: number;
 }
 
 interface UIStore {

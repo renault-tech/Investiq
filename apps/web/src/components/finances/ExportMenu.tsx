@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download, FileText, Table2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
+import { downloadBlob } from "@/lib/download";
 import { Button } from "@/components/ui/Button";
 import { Menu, MenuItem } from "@/components/ui/Menu";
 
@@ -16,12 +17,7 @@ export function ExportMenu({ filters, filename, onReport }: { filters: ExportFil
     setBusy(true);
     try {
       const res = await apiClient.get(`/finance/transactions/export${format === "ofx" ? ".ofx" : ""}`, { params: filters, responseType: "blob" });
-      const url = URL.createObjectURL(res.data as Blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${filename}.${format}`;
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(res.data as Blob, `${filename}.${format}`);
     } catch {
       toast.error("Não foi possível gerar o arquivo. Tente de novo.");
     } finally {

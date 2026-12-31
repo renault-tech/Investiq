@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { InvestmentsClient } from "@/components/investments/InvestmentsClient";
 import type { Portfolio } from "@/lib/portfolio-api";
+
+export const metadata: Metadata = { title: "Investimentos" };
 
 export default async function InvestmentsPage() {
   const API_BASE =

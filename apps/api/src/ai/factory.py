@@ -51,6 +51,19 @@ def get_llm_provider(
     return ClaudeProvider(claude_api_key)
 
 
+def explain_failure(raw: str) -> str:
+    """O que a pessoa pode fazer a respeito. O texto do provedor vem em inglês
+    e às vezes repete um pedaço da chave."""
+    text = raw.lower()
+    if any(k in text for k in ("api key", "api_key", "authentication", "unauthorized", "401", "permission", "403")):
+        return "O provedor recusou a sua chave. Confira em Configurações, Inteligência artificial."
+    if any(k in text for k in ("quota", "rate limit", "rate_limit", "429", "credit", "billing", "exhausted")):
+        return "Acabou o limite de uso da sua chave. Tente mais tarde ou confira o plano no provedor."
+    if any(k in text for k in ("not_found", "not found", "404")):
+        return "O modelo escolhido não existe mais. Apague o campo Modelo em Configurações para usar o padrão."
+    return "O provedor de IA não respondeu. Tente de novo em alguns minutos."
+
+
 async def sse_stream(
     provider: LLMProvider,
     messages: list[dict],
@@ -86,11 +99,12 @@ async def sse_stream(
         )
         yield f"data: {done_payload}\n\n"
     except LLMProviderError as exc:
-        payload = json.dumps({"type": "error", "message": str(exc)})
+        logger.warning("LLM stream failed: %s", exc)
+        payload = json.dumps({"type": "error", "message": explain_failure(str(exc))})
         yield f"data: {payload}\n\n"
     except Exception as exc:
         logger.error("Unexpected LLM stream error: %s", exc)
-        payload = json.dumps({"type": "error", "message": "Internal server error"})
+        payload = json.dumps({"type": "error", "message": explain_failure("")})
         yield f"data: {payload}\n\n"
 
 

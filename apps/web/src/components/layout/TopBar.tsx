@@ -37,9 +37,9 @@ const PAGE_TITLES: [string, string][] = [
   ["/goals", "Metas e planejamento"],
   ["/taxes", "Impostos e IR"],
   ["/reports", "Relatórios"],
-  ["/analysis", "Análise de ativos"],
+  ["/analysis", "Análise da carteira"],
   ["/settings", "Configurações"],
-  ["/ajuda", "Central de ajuda"],
+  ["/ajuda", "Ajuda"],
 ];
 
 /** A faixa só existe a partir de `lg`. Esconder por CSS não basta: o

@@ -1,189 +1,101 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDown, CreditCard, LineChart, PlayCircle, Receipt, Search, ShieldCheck } from "lucide-react";
-import { HELP_ARTICLES, TUTORIALS } from "@/lib/tutorials";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, PlayCircle, SearchX } from "lucide-react";
 import { useTour } from "@/components/tour/TourProvider";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SearchField } from "@/components/ui/SearchField";
+import { HELP_ARTICLES, TUTORIALS } from "@/lib/tutorials";
+import { helpTopics, searchHelp, type HelpTopic } from "@/lib/help";
 
-// Categorias reais — cada uma referencia rotas de TUTORIALS e ids de
-// HELP_ARTICLES que já existem; a contagem vem de filtrar essas listas, não
-// de um número fixo (evita divergir do conteúdo real conforme ele cresce).
-const CATEGORIES = [
-  { key: "investimentos", title: "Investimentos", Icon: LineChart, fg: "var(--accent)", bg: "color-mix(in srgb, var(--accent) 16%, transparent)", routes: ["/investments", "/investments/[ticker]", "/trader"], articleIds: [] as string[] },
-  { key: "financas", title: "Finanças", Icon: Receipt, fg: "var(--accent-2)", bg: "color-mix(in srgb, var(--accent-2) 16%, transparent)", routes: ["/finances", "/finances/calendario", "/finances/planejamento", "/finances/analise", "/finances/importar", "/transactions"], articleIds: ["contas-a-pagar"] },
-  { key: "cartoes", title: "Cartões", Icon: CreditCard, fg: "#2563EB", bg: "color-mix(in srgb, #2563EB 16%, transparent)", routes: ["/finances/cards"], articleIds: [] as string[] },
-  { key: "config", title: "Configurações & IA", Icon: ShieldCheck, fg: "var(--warning)", bg: "color-mix(in srgb, var(--warning) 16%, transparent)", routes: ["/settings"], articleIds: ["gemini", "brapi"] },
-];
+const TOPICS = helpTopics(HELP_ARTICLES, TUTORIALS);
 
-function Accordion({
-  title,
-  summary,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string;
-  summary: string;
-  open: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}) {
+/** Lista à esquerda, texto à direita; no celular, um de cada vez. O assunto
+ *  aberto fica no endereço (#cartao), para dar para mandar o link. */
+export function HelpClient() {
+  const { startTour } = useTour();
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const read = () => setOpenId(decodeURIComponent(window.location.hash.slice(1)) || null);
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+
+  const found = useMemo(() => searchHelp(TOPICS, query), [query]);
+  const open = TOPICS.find((t) => t.id === openId) ?? null;
+  const shown = open ?? TOPICS[0];
+  const groups = [...new Set(found.map((t) => t.group))];
+
   return (
-    <div
-      className="rounded-[var(--radius-card-sm)] overflow-hidden"
-      style={{ border: "1px solid var(--border)", background: "linear-gradient(180deg,var(--t4),var(--t1))" }}
-    >
-      <button
-        onClick={onToggle}
-        aria-expanded={open}
-        className="w-full flex items-start gap-3 text-left p-4 hover:bg-[var(--surface-2)] transition-colors"
-      >
-        <div className="flex-1 min-w-0">
-          <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</div>
-          <div className="text-[12px] text-[var(--text-secondary)] mt-0.5">{summary}</div>
+    <div className="p-4 md:px-7 md:py-6 pb-24 md:pb-14 grid gap-x-10 gap-y-4 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
+      <nav aria-label="Assuntos da ajuda" className={`${open ? "hidden lg:block" : ""} lg:sticky lg:top-20`}>
+        <SearchField value={query} onChange={setQuery} placeholder="Buscar na ajuda" ariaLabel="Buscar na ajuda" />
+        <div className="mt-4 lg:max-h-[calc(100dvh-220px)] lg:overflow-y-auto [scrollbar-width:thin]">
+          {found.length === 0 && <EmptyState size="sm" icon={SearchX} title={`Nada sobre “${query}”`} description="Tente outra palavra, como fatura ou senha." />}
+          {groups.map((group) => (
+            <div key={group} className="mb-5">
+              <h2 className="px-3 pb-1.5 text-[12.5px] text-[var(--text-muted)]">{group}</h2>
+              <ul>
+                {found.filter((t) => t.group === group).map((t) => (
+                  <li key={t.id}>
+                    <a
+                      href={`#${t.id}`}
+                      aria-current={shown.id === t.id ? "true" : undefined}
+                      className={`flex items-center min-h-10 px-3 py-1.5 rounded-[10px] text-[14px] leading-snug transition-colors ${
+                        shown.id === t.id ? "lg:bg-[var(--surface-3)] lg:text-[var(--text-primary)] lg:font-medium" : ""} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-2)]`}
+                    >
+                      {t.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
-        <ChevronDown
-          size={16}
-          className="text-[var(--text-muted)] flex-shrink-0 mt-0.5 transition-transform"
-          style={{ transform: open ? "rotate(180deg)" : "none" }}
-        />
-      </button>
-      {open && <div className="px-4 pb-4 pt-1 border-t border-[var(--border)]">{children}</div>}
+        <Button variant="secondary" onClick={startTour} className="w-full"><PlayCircle size={16} /> Refazer o tour</Button>
+      </nav>
+
+      <div className={open ? "" : "hidden lg:block"}>
+        <a href="#" className="lg:hidden inline-flex items-center gap-1.5 h-10 text-[13.5px] text-[var(--text-secondary)]"><ArrowLeft size={16} /> Todos os assuntos</a>
+        <Topic topic={shown} />
+      </div>
     </div>
   );
 }
 
-export function HelpClient() {
-  const [query, setQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(HELP_ARTICLES[0]?.id ?? null);
-  const { startTour } = useTour();
-
-  const needle = query.trim().toLowerCase();
-  const matches = (haystack: string[]) =>
-    !needle || haystack.some((text) => text.toLowerCase().includes(needle));
-
-  const category = CATEGORIES.find((c) => c.key === activeCategory) ?? null;
-
-  const articles = HELP_ARTICLES.filter(
-    (a) => (!category || category.articleIds.includes(a.id)) && matches([a.title, a.summary, ...a.steps, a.note ?? ""])
-  );
-  const screens = TUTORIALS.filter(
-    (t) => (!category || category.routes.includes(t.route)) && matches([t.label, t.summary, ...t.steps.flatMap((s) => [s.title, s.body])])
-  );
-
+function Topic({ topic }: { topic: HelpTopic }) {
   return (
-    <div className="p-6 max-w-5xl mx-auto w-full space-y-5">
-      <div className="relative">
-        <Search
-          size={14}
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
-        />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar na ajuda (ex.: gemini, carteira, vencimento)"
-          aria-label="Buscar na ajuda"
-          className="w-full pl-9 pr-3 py-2 text-sm border border-[var(--border)] rounded-lg bg-[var(--surface-2)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        {CATEGORIES.map((cat) => {
-          const count = TUTORIALS.filter((t) => cat.routes.includes(t.route)).length + HELP_ARTICLES.filter((a) => cat.articleIds.includes(a.id)).length;
-          const active = activeCategory === cat.key;
-          return (
-            <button
-              key={cat.key}
-              onClick={() => setActiveCategory(active ? null : cat.key)}
-              aria-pressed={active}
-              className="text-left rounded-[14px] p-4 flex items-center gap-3"
-              style={{ border: `1px solid ${active ? "var(--border-strong)" : "var(--border)"}`, background: "linear-gradient(180deg,var(--t4),var(--t1))" }}
-            >
-              <div className="w-9 h-9 rounded-[11px] flex items-center justify-center flex-shrink-0" style={{ background: cat.bg, color: cat.fg }}>
-                <cat.Icon size={16} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-[12.5px] font-medium text-[var(--text-primary)]">{cat.title}</div>
-                <div className="text-[11px] text-[var(--text-muted)]">{count} artigo{count === 1 ? "" : "s"}</div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      <section className="space-y-2">
-        <h2 className="text-[11px] text-[var(--text-muted)]">
-          Tutoriais
-        </h2>
-        {articles.length === 0 && (
-          <p className="text-[12.5px] text-[var(--text-muted)]">Nada encontrado para “{query}”.</p>
-        )}
-        {articles.map((article) => (
-          <Accordion
-            key={article.id}
-            title={article.title}
-            summary={article.summary}
-            open={openId === article.id}
-            onToggle={() => setOpenId(openId === article.id ? null : article.id)}
-          >
-            <ol className="mt-3 space-y-2">
-              {article.steps.map((step, i) => (
-                <li key={i} className="flex gap-2.5 text-[12.5px] text-[var(--text-secondary)]">
-                  <span
-                    className="flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-semibold"
-                    style={{ background: "var(--glow)", color: "var(--accent)" }}
-                  >
-                    {i + 1}
-                  </span>
-                  <span className="leading-relaxed">{step}</span>
-                </li>
-              ))}
-            </ol>
-            {article.note && (
-              <p className="mt-3 text-[11.5px] text-[var(--text-muted)] leading-relaxed border-l-2 border-[var(--border)] pl-3">
-                {article.note}
-              </p>
-            )}
-          </Accordion>
-        ))}
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-[11px] text-[var(--text-muted)]">
-          As telas do app
-        </h2>
-        {screens.map((screen) => (
-          <div
-            key={screen.route}
-            className="rounded-[var(--radius-card-sm)] p-4"
-            style={{ border: "1px solid var(--border)", background: "linear-gradient(180deg,var(--t4),var(--t1))" }}
-          >
-            <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-              {screen.label}
+    <article className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-card)] p-6 sm:p-9">
+      <h1 className="text-[24px] leading-tight font-semibold tracking-[-.025em]">{topic.title}</h1>
+      <p className="mt-2 text-[15px] text-[var(--text-secondary)]">{topic.summary}</p>
+      {topic.ordered ? (
+        <ol className="mt-7 max-w-[68ch] flex flex-col gap-4">
+          {topic.steps.map((step, i) => (
+            <li key={i} className="flex gap-4 text-[15px] leading-relaxed">
+              <span aria-hidden className="w-6 flex-shrink-0 text-right font-semibold tabular-nums text-[var(--accent)]">{i + 1}</span>
+              <span>{step.body}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <dl className="mt-7 max-w-[68ch] flex flex-col gap-5">
+          {topic.steps.map((step) => (
+            <div key={step.title}>
+              <dt className="text-[15px] font-medium">{step.title}</dt>
+              <dd className="mt-1 text-[15px] leading-relaxed text-[var(--text-secondary)]">{step.body}</dd>
             </div>
-            <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">{screen.summary}</p>
-            <ul className="mt-2.5 space-y-1.5">
-              {screen.steps.map((step) => (
-                <li key={step.title} className="text-[12px] text-[var(--text-secondary)]">
-                  <span className="font-medium text-[var(--text-primary)]">{step.title}</span>
-                  {" — "}
-                  {step.body}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </section>
-
-      <button
-        onClick={() => startTour()}
-        className="flex items-center gap-2 px-4 h-[38px] rounded-xl text-[12.5px] font-semibold"
-        style={{ background: "var(--accent)", color: "var(--on-accent)" }}
-      >
-        <PlayCircle size={15} /> Refazer o tour guiado
-      </button>
-    </div>
+          ))}
+        </dl>
+      )}
+      {topic.note && <p className="mt-7 max-w-[68ch] rounded-[12px] bg-[var(--surface-2)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">{topic.note}</p>}
+      {topic.href && (
+        <Link href={topic.href} className="mt-8 inline-flex items-center gap-1.5 text-[14px] font-medium text-[var(--accent)]">Abrir {topic.title} <ArrowRight size={16} /></Link>
+      )}
+    </article>
   );
 }

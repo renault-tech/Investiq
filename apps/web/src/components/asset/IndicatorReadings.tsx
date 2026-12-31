@@ -4,7 +4,7 @@ import { useAssetHistory, useAssetIndicators } from "@/hooks/useAssetData";
 import { formatPercent } from "@/lib/number-format";
 import { movingAveragesAbove, readMacd, readRsi, volatility30d, type Tone } from "@/lib/technical-radar";
 
-const COLOR: Record<Tone, string> = { up: "var(--accent)", down: "var(--danger)", neutral: "var(--text-primary)" };
+const COLOR: Record<Tone, string> = { up: "var(--accent)", down: "var(--danger)", warn: "var(--warning)", neutral: "var(--text-primary)" };
 const num = (v: number, digits: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** Quatro leituras do gráfico, em um ano de pregões para a média longa existir. */

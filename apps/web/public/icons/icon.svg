@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Background -->
-  <rect width="512" height="512" rx="96" fill="#0f172a"/>
-  <!-- Chart bars representing investments -->
-  <rect x="80" y="340" width="64" height="92" rx="8" fill="#3B82F6" opacity="0.7"/>
-  <rect x="168" y="280" width="64" height="152" rx="8" fill="#3B82F6" opacity="0.85"/>
-  <rect x="256" y="220" width="64" height="212" rx="8" fill="#3B82F6"/>
-  <rect x="344" y="160" width="64" height="272" rx="8" fill="#60A5FA"/>
-  <!-- Trend line -->
-  <polyline points="112,340 200,280 288,200 376,140" fill="none" stroke="#34D399" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Dot at peak -->
-  <circle cx="376" cy="140" r="14" fill="#34D399"/>
-  <!-- IQ text at top -->
-  <text x="256" y="120" font-family="system-ui,sans-serif" font-size="72" font-weight="800" fill="white" text-anchor="middle">IQ</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" rx="154" fill="#67D9A6"/><path fill="#04120D" d="M140.6 346.8V218.2H178.4V346.8ZM139.3 201.0V160.1H179.7V201.0ZM281.6 349.4Q254.6 349.4 233.5 337.5Q212.5 325.6 200.5 304.4Q188.5 283.2 188.5 255.2Q188.5 227.5 200.4 206.7Q212.2 185.9 233.3 174.3Q254.4 162.6 281.4 162.6Q308.9 162.6 329.8 174.3Q350.7 185.9 362.7 206.8Q374.7 227.7 374.7 255.5Q374.7 273.2 369.0 288.8Q363.4 304.4 350.9 315.8Q338.4 327.2 317.9 332.7ZM281.4 320.1Q297.3 320.1 309.4 312.3Q321.5 304.4 328.4 289.8Q335.4 275.2 335.4 255.0Q335.4 236.3 328.5 222.4Q321.7 208.6 309.6 201.0Q297.5 193.4 281.4 193.4Q265.5 193.4 253.4 201.0Q241.2 208.6 234.6 222.3Q227.9 236.1 227.9 255.0Q227.9 275.4 234.7 289.9Q241.5 304.4 253.6 312.3Q265.7 320.1 281.4 320.1ZM281.6 349.4V322.1L384.0 317.1V346.8Q367.9 346.8 355.2 347.2Q342.4 347.6 331.1 348.1Q319.7 348.6 307.9 349.0Q296.0 349.4 281.6 349.4Z"/></svg>

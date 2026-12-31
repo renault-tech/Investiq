@@ -13,7 +13,7 @@ uma escolha de conveniência técnica.
 import calendar
 import uuid
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -47,7 +47,12 @@ async def _load_user_positions(user_id: uuid.UUID, db: AsyncSession) -> list[Por
     return [pos for p in portfolios for pos in p.positions]
 
 
-def _group_by_ticker(positions: list[PortfolioPosition]) -> dict[str, dict]:
+def _txn_date(txn) -> date:
+    when = txn.transaction_date
+    return when.date() if hasattr(when, "date") else when
+
+
+def _group_by_ticker(positions: list[PortfolioPosition], as_of: date | None = None) -> dict[str, dict]:
     """Custo médio é apurado por ativo perante a Receita, não por carteira —
     junta posições do mesmo ticker espalhadas por carteiras/corretoras."""
     by_ticker: dict[str, dict] = {}
@@ -55,7 +60,10 @@ def _group_by_ticker(positions: list[PortfolioPosition]) -> dict[str, dict]:
         if pos.asset is None or position_class(pos) not in TAXED_ASSET_TYPES:
             continue
         entry = by_ticker.setdefault(pos.asset.ticker, {"asset_type": position_class(pos), "txns": []})
-        entry["txns"].extend(adjusted_trades(pos.transactions))
+        # O corte vem antes do ajuste: um desdobramento de 2026 não muda a
+        # quantidade declarada em 31/12/2025.
+        known = [t for t in pos.transactions if as_of is None or _txn_date(t) <= as_of]
+        entry["txns"].extend(adjusted_trades(known))
     return by_ticker
 
 
@@ -63,19 +71,17 @@ def _replay(positions: list[PortfolioPosition], as_of: date | None = None) -> di
     """Replay compras/vendas em ordem cronológica com custo médio ponderado,
     somando resultado realizado de venda por (mês, classe de ativo) e
     devolvendo também a posição (qtd/custo) remanescente em `as_of`."""
-    by_ticker = _group_by_ticker(positions)
+    by_ticker = _group_by_ticker(positions, as_of)
     monthly: dict[tuple[str, str], dict] = defaultdict(lambda: {"total_sales": _ZERO, "gross_result": _ZERO})
     positions_snapshot: dict[str, dict] = {}
 
     for ticker, entry in by_ticker.items():
         asset_type = entry["asset_type"]
-        txns = sorted(entry["txns"], key=lambda t: t.transaction_date)
+        txns = sorted(entry["txns"], key=lambda t: (t.transaction_date, t.transaction_type == "sell"))
         qty = _ZERO
         avg_cost = _ZERO
         for txn in txns:
-            txn_date = txn.transaction_date.date() if hasattr(txn.transaction_date, "date") else txn.transaction_date
-            if as_of is not None and txn_date > as_of:
-                break
+            txn_date = _txn_date(txn)
             unit_price_brl = multiply(txn.unit_price, txn.fx_rate)
             fees_brl = multiply(txn.fees, txn.fx_rate)
             if txn.transaction_type == "cost":
@@ -173,14 +179,14 @@ async def get_apuration(user_id: uuid.UUID, year: int, db: AsyncSession) -> dict
 
 def _darf_due_date(month_key: str) -> date:
     """Vencimento do DARF de ganho de capital em renda variável: último dia
-    útil do mês seguinte ao da operação. Aproximado aqui pelo último dia de
-    calendário — confirme o dia útil exato no e-CAC antes de pagar."""
+    útil do mês seguinte ao da operação. Pula fim de semana e o 31 de dezembro,
+    em que o banco não abre; feriado local fica por conta de quem paga."""
     year, month = (int(p) for p in month_key.split("-"))
-    if month == 12:
-        return date(year + 1, 1, 31)
-    next_month = month + 1
-    last_day = calendar.monthrange(year, next_month)[1]
-    return date(year, next_month, last_day)
+    year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    due = date(year, month, 30 if month == 12 else calendar.monthrange(year, month)[1])
+    while due.weekday() >= 5:
+        due -= timedelta(days=1)
+    return due
 
 
 async def get_darf_list(user_id: uuid.UUID, year: int, db: AsyncSession) -> dict:
@@ -211,8 +217,7 @@ async def get_informe(user_id: uuid.UUID, year: int, db: AsyncSession) -> dict:
         for txn in pos.transactions:
             if txn.transaction_type != "dividend":
                 continue
-            txn_date = txn.transaction_date.date() if hasattr(txn.transaction_date, "date") else txn.transaction_date
-            if txn_date.year == year:
+            if _txn_date(txn).year == year:
                 dividends_total += txn.total_amount
                 dividends_by_asset[pos.asset.ticker] += txn.total_amount
 

@@ -47,6 +47,9 @@ export function monthLabel(month: string, { short = false, year = "auto" }: { sh
   return short ? `${name}/${String(y).slice(2)}` : `${name} de ${y}`;
 }
 
+/** Para o mês no começo da linha: os nomes vêm em minúscula. */
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function formatBR(iso: string): string {
   const [y, m, d] = iso.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;

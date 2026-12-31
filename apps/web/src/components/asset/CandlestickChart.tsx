@@ -25,13 +25,15 @@ interface CandlestickChartProps {
   bars: Bar[];
   indicators?: AssetIndicators;
   layers: ChartLayers;
+  /** Altura do painel de preço, em px. */
+  height?: number;
 }
 
 function toTime(iso: string): UTCTimestamp {
   return Math.floor(new Date(iso).getTime() / 1000) as UTCTimestamp;
 }
 
-export function CandlestickChart({ ticker, bars, indicators, layers }: CandlestickChartProps) {
+export function CandlestickChart({ ticker, bars, indicators, layers, height = 400 }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const { resolvedTheme } = useTheme();
@@ -215,7 +217,7 @@ export function CandlestickChart({ ticker, bars, indicators, layers }: Candlesti
       <div
         ref={containerRef}
         className="w-full"
-        style={{ height: 400 + (paneCount - 1) * 120 }}
+        style={{ height: height + (paneCount - 1) * 120 }}
         role="img"
         aria-label={`Gráfico de velas de ${ticker} com ${bars.length} pregões. Último fechamento ${price(bars[bars.length - 1]?.close ?? 0)}`}
       />

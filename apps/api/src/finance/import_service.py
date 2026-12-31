@@ -33,7 +33,7 @@ def parse_statement(file_name: str, content: bytes) -> tuple[str, list[ParsedRow
         return "ofx", parse_ofx(text)
     if file_name.lower().endswith((".csv", ".txt")):
         return "csv", parse_csv(text)
-    raise ValidationError("Formato não reconhecido — envie um arquivo .ofx ou .csv")
+    raise ValidationError("Formato não reconhecido. Envie um arquivo .ofx ou .csv")
 
 
 async def _find_duplicates(
@@ -126,7 +126,7 @@ async def create_import_batch_from_content(
 
     file_type, rows = parse_statement(file_name, content)
     if len(rows) > 2000:
-        raise ValidationError("Arquivo com mais de 2000 transações — divida em partes menores")
+        raise ValidationError("Arquivo com mais de 2000 transações. Divida em partes menores")
 
     duplicates = await _find_duplicates(user_id, bank_account_id, rows, db)
 

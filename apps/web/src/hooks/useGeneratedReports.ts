@@ -20,16 +20,16 @@ export function useQuickGenerateReport() {
       quickGenerateReport(type, params, fileName),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["generated-reports"] });
-      toast.success("Relatório gerado.");
+      toast.success("Arquivo gerado.");
     },
-    onError: () => toast.error("Falha ao gerar relatório."),
+    onError: () => toast.error("Não foi possível gerar o arquivo."),
   });
 }
 
 export function useDownloadGeneratedReport() {
   return useMutation({
     mutationFn: (report: GeneratedReport) => downloadGeneratedReport(report),
-    onError: () => toast.error("Falha ao baixar relatório."),
+    onError: () => toast.error("Não foi possível baixar o arquivo."),
   });
 }
 
@@ -39,8 +39,8 @@ export function useDeleteGeneratedReport() {
     mutationFn: (id: string) => deleteGeneratedReport(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["generated-reports"] });
-      toast.success("Relatório removido.");
+      toast.success("Arquivo excluído.");
     },
-    onError: () => toast.error("Falha ao remover relatório."),
+    onError: () => toast.error("Não foi possível excluir o arquivo."),
   });
 }

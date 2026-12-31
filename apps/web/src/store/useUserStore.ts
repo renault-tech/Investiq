@@ -1,24 +1,12 @@
 import { create } from "zustand";
-
-interface User {
-  id: string;
-  email: string;
-  full_name: string | null;
-  role: string;
-  plan: string;
-  is_verified: boolean;
-}
+import type { UserProfile } from "@/lib/auth-api";
 
 interface UserStore {
-  user: User | null;
-  setUser: (user: User | null) => void;
-  isAdmin: () => boolean;
-  isAuthenticated: () => boolean;
+  user: UserProfile | null;
+  setUser: (user: UserProfile | null) => void;
 }
 
-export const useUserStore = create<UserStore>((set, get) => ({
+export const useUserStore = create<UserStore>((set) => ({
   user: null,
   setUser: (user) => set({ user }),
-  isAdmin: () => get().user?.role === "admin",
-  isAuthenticated: () => get().user !== null,
 }));

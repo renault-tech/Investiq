@@ -30,7 +30,7 @@ const LAYERS: { key: keyof ChartLayers; label: string; hint: string }[] = [
 ];
 
 /** Velas, volume e indicadores de um ativo, com o período escolhido aqui. */
-export function PriceChart({ ticker }: { ticker: string }) {
+export function PriceChart({ ticker, height }: { ticker: string; height?: number }) {
   const [period, setPeriod] = useState<HistoryPeriod>("1y");
   const [layers, setLayers] = useState<ChartLayers>({ sma: true, ema: false, bollinger: false, rsi: false, macd: false });
   const { data: history, isLoading } = useAssetHistory(ticker, period);
@@ -65,7 +65,7 @@ export function PriceChart({ ticker }: { ticker: string }) {
         </div>
       ) : (
         <>
-          <CandlestickChart ticker={ticker} bars={bars} indicators={any ? indicators : undefined} layers={layers} />
+          <CandlestickChart ticker={ticker} bars={bars} indicators={any ? indicators : undefined} layers={layers} height={height} />
           {legend.length > 0 && (
             <ul className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-[12.5px] text-[var(--text-secondary)]">
               {legend.map((l) => <li key={l.label} className="flex items-center gap-1.5"><span aria-hidden className="w-3 h-[3px] rounded-full" style={{ background: l.color }} />{l.label}</li>)}

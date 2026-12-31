@@ -206,30 +206,34 @@ body::before {
 select option, select optgroup { background: var(--surface); color: var(--text-primary); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 
-/* Campo de formulário: um estilo só para input, lista e data. */
-.field {
-  width: 100%;
-  min-height: 42px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-  background: var(--control);
-  color: var(--text-primary);
-  font-size: 14px;
-  transition: border-color .15s, background-color .15s, box-shadow .15s;
+/* Em camada: fora dela, o padding daqui vencia o pl-10 do campo de dinheiro e
+   o "R$" ficava por cima do número. */
+@layer components {
+  /* Campo de formulário: um estilo só para input, lista e data. */
+  .field {
+    width: 100%;
+    min-height: 42px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--control);
+    color: var(--text-primary);
+    font-size: 14px;
+    transition: border-color .15s, background-color .15s, box-shadow .15s;
+  }
+  .field::placeholder { color: var(--text-muted); }
+  .field:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text-primary) 32%, transparent); }
+  .field:focus, .field:focus-within, .field[data-state="open"] {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--glow);
+  }
+  .field.field-sm { min-height: 36px; font-size: 13px; }
+  .field:disabled { opacity: .55; cursor: not-allowed; }
+  .field[aria-invalid="true"] { border-color: var(--danger); }
+  /* Abaixo de 16px o Safari do iPhone dá zoom na página ao focar o campo. */
+  @media (max-width: 767px) { .field { font-size: 16px; min-height: 46px; } .field.field-sm { font-size: 16px; min-height: 40px; } }
 }
-.field::placeholder { color: var(--text-muted); }
-.field:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text-primary) 32%, transparent); }
-.field:focus, .field:focus-within, .field[data-state="open"] {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--glow);
-}
-.field.field-sm { min-height: 36px; font-size: 13px; }
-.field:disabled { opacity: .55; cursor: not-allowed; }
-.field[aria-invalid="true"] { border-color: var(--danger); }
-/* Abaixo de 16px o Safari do iPhone dá zoom na página ao focar o campo. */
-@media (max-width: 767px) { .field { font-size: 16px; min-height: 46px; } .field.field-sm { font-size: 16px; min-height: 40px; } }
 
 /* Em camada, para que um campo que já mostra o foco pela moldura possa
    dispensar o contorno com outline-none. */

@@ -1,3 +1,5 @@
+import asyncio
+import random
 import uuid
 
 from fastapi import APIRouter, Depends, Response, Cookie, Request
@@ -5,12 +7,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config import settings
 from src.database import get_db
-from src.shared.email import send_password_reset_email
-from src.auth import service
+from src.account import service as account
+from src.shared.email import send_password_reset_email, send_verification_email
+from src.auth import service, two_factor
 from src.auth.schemas import (
     RegisterRequest,
     LoginRequest,
     TokenResponse,
+    LoginResponse,
+    TwoFactorLoginRequest,
+    TwoFactorSetupResponse,
+    TwoFactorCode,
+    TwoFactorDisableRequest,
+    RecoveryCodesResponse,
+    PasswordConfirmation,
+    DeleteAccountRequest,
+    VerifyEmailRequest,
     UserResponse,
     ForgotPasswordRequest,
     ResetPasswordRequest,
@@ -29,10 +41,7 @@ REFRESH_COOKIE = "refresh_token"
 COOKIE_MAX_AGE = 30 * 24 * 3600  # 30 days
 
 
-@router.post("/register", response_model=UserResponse, status_code=201)
-@limiter.limit("10/hour")
-async def register(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    user = await service.register_user(body.email, body.password, body.full_name, db)
+def _user(user: User) -> UserResponse:
     return UserResponse(
         id=str(user.id),
         email=user.email,
@@ -40,31 +49,113 @@ async def register(request: Request, body: RegisterRequest, db: AsyncSession = D
         role=user.role,
         is_verified=user.is_verified,
         plan=user.plan,
+        two_factor_enabled=user.totp_enabled_at is not None,
+        recovery_codes_left=two_factor.recovery_codes_left(user.recovery_codes),
+        can_verify_email=settings.can_email_customers,
     )
 
 
-@router.post("/login", response_model=TokenResponse)
-@limiter.limit("10/minute")
-async def login(
-    request: Request,
-    body: LoginRequest,
-    response: Response,
-    db: AsyncSession = Depends(get_db),
-):
-    access_token, refresh_token = await service.login_user(
-        body.email, body.password, db,
-        user_agent=request.headers.get("user-agent"),
-        ip_address=client_ip(request),
-    )
+def _set_refresh_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         REFRESH_COOKIE,
-        refresh_token,
+        token,
         httponly=True,
         samesite=settings.cookie_samesite,
         max_age=COOKIE_MAX_AGE,
         secure=settings.is_https_deploy,
     )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(REFRESH_COOKIE, secure=settings.is_https_deploy, samesite=settings.cookie_samesite)
+
+
+@router.post("/register", response_model=UserResponse, status_code=201)
+@limiter.limit("10/hour")
+async def register(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+    user = await service.register_user(body.email, body.password, body.full_name, db)
+    if settings.can_email_customers:
+        await send_verification_email(user.email, service.email_verification_url(user))
+    return _user(user)
+
+
+@router.post("/login", response_model=LoginResponse)
+@limiter.limit("10/minute")
+async def login(request: Request, body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+    access_token, second = await service.login_user(
+        body.email, body.password, db,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=client_ip(request),
+    )
+    if access_token is None:
+        return LoginResponse(two_factor_ticket=second)
+    _set_refresh_cookie(response, second)
+    return LoginResponse(access_token=access_token)
+
+
+@router.post("/login/2fa", response_model=TokenResponse)
+@limiter.limit("10/minute")
+async def login_second_factor(
+    request: Request, body: TwoFactorLoginRequest, response: Response, db: AsyncSession = Depends(get_db)
+):
+    access_token, refresh_token = await service.login_second_factor(
+        body.ticket, body.code, db,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=client_ip(request),
+    )
+    _set_refresh_cookie(response, refresh_token)
     return TokenResponse(access_token=access_token)
+
+
+@router.post("/2fa/setup", response_model=TwoFactorSetupResponse)
+@limiter.limit("10/minute")
+async def start_two_factor(
+    request: Request, body: PasswordConfirmation,
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    return await service.start_two_factor(current_user.id, body.password, db)
+
+
+@router.post("/2fa/enable", response_model=RecoveryCodesResponse)
+@limiter.limit("10/minute")
+async def enable_two_factor(
+    request: Request, body: TwoFactorCode,
+    current_user: User = Depends(get_current_user),
+    refresh_token: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
+    db: AsyncSession = Depends(get_db),
+):
+    return RecoveryCodesResponse(recovery_codes=await service.enable_two_factor(current_user.id, body.code, refresh_token, db))
+
+
+@router.post("/2fa/disable", status_code=204)
+@limiter.limit("10/minute")
+async def disable_two_factor(
+    request: Request, body: TwoFactorDisableRequest,
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    await service.disable_two_factor(current_user.id, body.password, body.code, db)
+
+
+@router.post("/2fa/recovery-codes", response_model=RecoveryCodesResponse)
+@limiter.limit("10/minute")
+async def renew_recovery_codes(
+    request: Request, body: TwoFactorCode,
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    return RecoveryCodesResponse(recovery_codes=await service.renew_recovery_codes(current_user.id, body.code, db))
+
+
+@router.post("/verify-email", status_code=204)
+@limiter.limit("20/minute")
+async def verify_email(request: Request, body: VerifyEmailRequest, db: AsyncSession = Depends(get_db)):
+    await service.verify_email(body.token, db)
+
+
+@router.post("/verify-email/resend", status_code=204)
+@limiter.limit("3/hour")
+async def resend_verification(request: Request, current_user: User = Depends(get_current_user)):
+    if settings.can_email_customers and not current_user.is_verified:
+        await send_verification_email(current_user.email, service.email_verification_url(current_user))
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -83,14 +174,7 @@ async def refresh(
         user_agent=request.headers.get("user-agent"),
         ip_address=client_ip(request),
     )
-    response.set_cookie(
-        REFRESH_COOKIE,
-        new_refresh,
-        httponly=True,
-        samesite=settings.cookie_samesite,
-        max_age=COOKIE_MAX_AGE,
-        secure=settings.is_https_deploy,
-    )
+    _set_refresh_cookie(response, new_refresh)
     return TokenResponse(access_token=new_access)
 
 
@@ -101,7 +185,7 @@ async def logout(
     db: AsyncSession = Depends(get_db),
 ):
     await service.logout_user(refresh_token, db)
-    response.delete_cookie(REFRESH_COOKIE, secure=settings.is_https_deploy, samesite=settings.cookie_samesite)
+    _clear_refresh_cookie(response)
     return {"message": "Logged out"}
 
 
@@ -115,7 +199,10 @@ async def forgot_password(
     raw_token = await service.create_password_reset_token(body.email, db)
     if raw_token:
         reset_url = f"{settings.cors_origin}/reset-password?token={raw_token}"
-        send_password_reset_email(body.email, reset_url)
+        await send_password_reset_email(body.email, reset_url)
+    else:
+        # Sem isto a resposta imediata contaria que a conta não existe.
+        await asyncio.sleep(random.uniform(0.2, 0.6))
     return {"message": "If the email exists, a reset link has been sent"}
 
 
@@ -128,14 +215,29 @@ async def reset_password_endpoint(request: Request, body: ResetPasswordRequest, 
 
 @router.get("/me", response_model=UserResponse)
 async def me(current_user: User = Depends(get_current_user)):
-    return UserResponse(
-        id=str(current_user.id),
-        email=current_user.email,
-        full_name=current_user.full_name,
-        role=current_user.role,
-        is_verified=current_user.is_verified,
-        plan=current_user.plan,
+    return _user(current_user)
+
+
+@router.get("/me/export")
+@limiter.limit("6/hour")
+async def export_my_data(request: Request, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Tudo o que a plataforma guarda sobre a pessoa (LGPD, art. 18)."""
+    content = await account.export_user_data(current_user, db)
+    return Response(
+        content=content, media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="meus-dados-investiq.json"'},
     )
+
+
+@router.post("/me/delete", status_code=204)
+@limiter.limit("10/hour")
+async def delete_my_account(
+    request: Request, body: DeleteAccountRequest, response: Response,
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    await service.confirm_identity(current_user.id, body.password, body.code, db)
+    await account.delete_user_data(current_user.id, db)
+    _clear_refresh_cookie(response)
 
 
 @router.patch("/me", response_model=UserResponse)
@@ -145,10 +247,7 @@ async def update_me(
     db: AsyncSession = Depends(get_db),
 ):
     user = await service.update_profile(current_user.id, body.full_name, db)
-    return UserResponse(
-        id=str(user.id), email=user.email, full_name=user.full_name,
-        role=user.role, is_verified=user.is_verified, plan=user.plan,
-    )
+    return _user(user)
 
 
 @router.post("/change-password")

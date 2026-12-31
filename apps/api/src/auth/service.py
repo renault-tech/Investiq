@@ -8,11 +8,13 @@ from datetime import datetime, timedelta, timezone
 
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 
 from src.auth.models import User, RefreshToken, PasswordResetToken, UserSettings
-from src.auth.jwt import create_access_token
+from src.auth import throttle, two_factor
+from src.auth.jwt import create_access_token, create_ticket, read_ticket
 from src.config import settings
+from src.shared.encryption import decrypt, encrypt
 from src.shared.exceptions import ValidationError, UnauthorizedError, NotFoundError
 
 import bcrypt
@@ -92,19 +94,31 @@ def parse_device_label(user_agent: str | None) -> str:
     return f"{browser} em {os_name}"
 
 
+async def user_by_email(email: str, db: AsyncSession) -> User | None:
+    """Sem diferenciar maiúsculas: o teclado do celular escreve "Ana@..." e a
+    pessoa via "senha incorreta". Se houver contas antigas que só diferem na
+    caixa, vale a escrita exata."""
+    typed = email.strip()
+    return (await db.execute(
+        select(User)
+        .where(func.lower(User.email) == typed.lower())
+        .order_by(case((User.email == typed, 0), else_=1), User.created_at)
+        .limit(1)
+    )).scalar_one_or_none()
+
+
 async def register_user(
     email: str,
     password: str,
     full_name: str | None,
     db: AsyncSession,
 ) -> User:
-    result = await db.execute(select(User).where(User.email == email))
-    if result.scalar_one_or_none():
-        raise ValidationError("Email already registered")
+    if await user_by_email(email, db):
+        raise ValidationError("Já existe uma conta com este e-mail.")
 
     user = User(
         id=uuid.uuid4(),
-        email=email,
+        email=email.strip().lower(),
         hashed_password=hash_password(password),
         full_name=full_name,
         role="user",
@@ -117,46 +131,163 @@ async def register_user(
     return user
 
 
+_BAD_LOGIN = "E-mail ou senha incorretos."
+
+
 async def login_user(
     email: str,
     password: str,
     db: AsyncSession,
     user_agent: str | None = None,
     ip_address: str | None = None,
-) -> tuple[str, str]:
-    """Returns (access_token, raw_refresh_token)."""
-    result = await db.execute(select(User).where(User.email == email))
-    user = result.scalar_one_or_none()
+) -> tuple[str | None, str]:
+    """(token de acesso, token de renovação) ou (None, bilhete) quando ainda
+    falta o código do autenticador."""
+    await throttle.check("password", email)
+    user = await user_by_email(email, db)
 
-    # Same generic message and (via _DUMMY_HASH) same rough timing whether
-    # the account doesn't exist, the password is wrong, or it's disabled —
-    # none of those should be distinguishable from the response.
-    if not user:
-        verify_password(password, _DUMMY_HASH)
-        logger.info("Login failed: no account for this email")
-        raise UnauthorizedError("Invalid email or password")
+    # Mesma mensagem e (com o _DUMMY_HASH) o mesmo tempo para conta que não
+    # existe, senha errada e conta desativada: a resposta não diz qual foi.
+    valid = verify_password(password, user.hashed_password if user and user.hashed_password else _DUMMY_HASH)
+    if not user or not valid or not user.is_active:
+        logger.info("Login failed for user_id=%s", user.id if user else None)
+        await throttle.failed("password", email)
+        raise UnauthorizedError(_BAD_LOGIN)
+    await throttle.clear("password", email)
 
-    if not verify_password(password, user.hashed_password):
-        logger.info("Login failed: wrong password for user_id=%s", user.id)
-        raise UnauthorizedError("Invalid email or password")
+    if user.totp_enabled_at:
+        return None, create_ticket(user.id, "2fa", 5, pw=_password_mark(user))
+    return await _open_session(user, db, user_agent, ip_address)
 
-    if not user.is_active:
-        logger.info("Login failed: disabled account user_id=%s", user.id)
-        raise UnauthorizedError("Invalid email or password")
 
-    access_token = create_access_token(str(user.id), user.email, user.role)
+def _password_mark(user: User) -> str:
+    """Muda quando a senha muda: invalida bilhetes emitidos antes da troca."""
+    return hash_token(user.hashed_password or "")[:16]
+
+
+async def _open_session(user: User, db: AsyncSession, user_agent: str | None, ip_address: str | None) -> tuple[str, str]:
     raw_refresh = secrets.token_urlsafe(64)
-    rt = RefreshToken(
+    db.add(RefreshToken(
         id=uuid.uuid4(),
         user_id=user.id,
         token_hash=hash_token(raw_refresh),
         device_info=parse_device_label(user_agent),
         ip_address=ip_address,
         expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
-    )
-    db.add(rt)
+    ))
     await db.commit()
-    return access_token, raw_refresh
+    return create_access_token(str(user.id), user.email, user.role), raw_refresh
+
+
+async def login_second_factor(
+    ticket: str, code: str, db: AsyncSession, user_agent: str | None = None, ip_address: str | None = None
+) -> tuple[str, str]:
+    claims = read_ticket(ticket, "2fa")
+    user = await _locked_user(claims["sub"], db) if claims else None
+    if not user or not user.is_active or not user.totp_enabled_at or claims.get("pw") != _password_mark(user):
+        raise UnauthorizedError("O tempo acabou. Entre de novo com a senha.")
+    await _require_code(user, code, db)
+    return await _open_session(user, db, user_agent, ip_address)
+
+
+async def _locked_user(user_id, db: AsyncSession) -> User | None:
+    """Com trava: dois pedidos juntos não podem gastar o mesmo código."""
+    return (await db.execute(
+        select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+
+
+async def _require_code(user: User, code: str, db: AsyncSession) -> None:
+    """Aceita o código do aplicativo ou um de recuperação, e o consome."""
+    await throttle.check("code", str(user.id))
+    step = two_factor.matching_step(decrypt(user.totp_secret), code, user.totp_last_step)
+    if step is not None:
+        user.totp_last_step = step
+    else:
+        remaining = two_factor.spend_recovery_code(user.recovery_codes, code) if user.totp_enabled_at else None
+        if remaining is None:
+            await throttle.failed("code", str(user.id))
+            raise ValidationError("Código incorreto ou já usado.")
+        user.recovery_codes = remaining
+    await throttle.clear("code", str(user.id))
+
+
+async def _require_password(user: User, password: str) -> None:
+    # 422, não 401: o front trata 401 como sessão expirada e tentaria renovar
+    # o token em vez de mostrar o erro no formulário.
+    await throttle.check("password", user.email)
+    if not user.hashed_password or not verify_password(password, user.hashed_password):
+        await throttle.failed("password", user.email)
+        raise ValidationError("Senha incorreta.")
+
+
+async def start_two_factor(user_id: uuid.UUID, password: str, db: AsyncSession) -> dict:
+    user = await _locked_user(user_id, db)
+    await _require_password(user, password)
+    if user.totp_enabled_at:
+        raise ValidationError("A verificação em duas etapas já está ligada.")
+    secret = two_factor.new_secret()
+    user.totp_secret = encrypt(secret)
+    user.totp_last_step = None
+    await db.commit()
+    return {"secret": secret, "otpauth_uri": two_factor.otpauth_uri(secret, user.email)}
+
+
+async def enable_two_factor(user_id: uuid.UUID, code: str, raw_refresh_token: str | None, db: AsyncSession) -> list[str]:
+    user = await _locked_user(user_id, db)
+    if user.totp_enabled_at or not user.totp_secret:
+        raise ValidationError("Comece de novo a configuração.")
+    await _require_code(user, code, db)
+    codes, user.recovery_codes = two_factor.new_recovery_codes()
+    user.totp_enabled_at = datetime.now(timezone.utc)
+    # Uma sessão aberta antes, talvez por outra pessoa, não passou pelo código.
+    await _revoke_all_sessions(user.id, db, keep_token_hash=hash_token(raw_refresh_token) if raw_refresh_token else None)
+    await db.commit()
+    return codes
+
+
+async def disable_two_factor(user_id: uuid.UUID, password: str, code: str, db: AsyncSession) -> None:
+    user = await _locked_user(user_id, db)
+    if not user.totp_enabled_at:
+        return
+    await _require_password(user, password)
+    await _require_code(user, code, db)
+    user.totp_secret = user.totp_enabled_at = user.totp_last_step = user.recovery_codes = None
+    await db.commit()
+
+
+async def renew_recovery_codes(user_id: uuid.UUID, code: str, db: AsyncSession) -> list[str]:
+    user = await _locked_user(user_id, db)
+    if not user.totp_enabled_at:
+        raise ValidationError("A verificação em duas etapas está desligada.")
+    await _require_code(user, code, db)
+    codes, user.recovery_codes = two_factor.new_recovery_codes()
+    await db.commit()
+    return codes
+
+
+async def confirm_identity(user_id: uuid.UUID, password: str, code: str | None, db: AsyncSession) -> User:
+    """Senha e, se ligada, a segunda etapa. Para o que não tem volta."""
+    user = await _locked_user(user_id, db)
+    await _require_password(user, password)
+    if user.totp_enabled_at:
+        await _require_code(user, code or "", db)
+    return user
+
+
+def email_verification_url(user: User) -> str:
+    token = create_ticket(user.id, "verify-email", 3 * 24 * 60, email=user.email)
+    return f"{settings.cors_origin}/verify-email?token={token}"
+
+
+async def verify_email(token: str, db: AsyncSession) -> None:
+    claims = read_ticket(token, "verify-email")
+    user = await _locked_user(claims["sub"], db) if claims else None
+    # O endereço vai no bilhete: trocar o e-mail depois não herda a confirmação.
+    if user is None or user.email != claims["email"]:
+        raise ValidationError("Este link venceu. Peça outro em Configurações.")
+    user.is_verified = True
+    await db.commit()
 
 
 async def refresh_access_token(
@@ -346,8 +477,7 @@ async def revoke_other_sessions(
 
 async def create_password_reset_token(email: str, db: AsyncSession) -> str | None:
     """Returns raw reset token if user exists, None if not (silent for security)."""
-    result = await db.execute(select(User).where(User.email == email))
-    user = result.scalar_one_or_none()
+    user = await user_by_email(email, db)
     if not user:
         return None
     raw_token = secrets.token_urlsafe(32)
@@ -373,12 +503,15 @@ async def reset_password(raw_token: str, new_password: str, db: AsyncSession) ->
     )
     prt = result.scalar_one_or_none()
     if not prt:
-        raise ValidationError("Invalid or expired reset token")
+        raise ValidationError("Este link venceu ou já foi usado. Peça outro.")
     user_result = await db.execute(select(User).where(User.id == prt.user_id))
     user = user_result.scalar_one_or_none()
     if not user:
-        raise ValidationError("User not found")
+        raise ValidationError("Conta não encontrada.")
     user.hashed_password = hash_password(new_password)
+    await throttle.clear("password", user.email)
+    # Abrir o link prova que o e-mail é da pessoa.
+    user.is_verified = True
     now = datetime.now(timezone.utc)
     prt.used_at = now
     # Quem redefine a senha normalmente o faz porque perdeu o controle da
@@ -414,10 +547,7 @@ async def change_password(
     user = result.scalar_one_or_none()
     if user is None:
         raise NotFoundError("User not found")
-    if not user.hashed_password or not verify_password(current_password, user.hashed_password):
-        # 422, não 401: o front trata 401 como "sessão expirou" e tentaria
-        # renovar o token em vez de mostrar o erro no formulário.
-        raise ValidationError("Senha atual incorreta")
+    await _require_password(user, current_password)
     user.hashed_password = hash_password(new_password)
     # Os outros dispositivos saem (quem trocou a senha por suspeita de acesso
     # indevido espera exatamente isso); este continua logado.

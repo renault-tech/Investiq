@@ -4,13 +4,13 @@ import type { Bar, AssetIndicators } from "./market-api";
  *  com o preço e nunca dizem "compre" ou "venda": recomendação de investimento
  *  exige registro na CVM, e três regras fixas não são uma. */
 
-export type Tone = "up" | "down" | "neutral";
+export type Tone = "up" | "down" | "warn" | "neutral";
 export interface Reading { text: string; tone: Tone }
 
 export function readRsi(rsi: number | null): Reading {
   if (rsi == null) return { text: "Sem dados no período", tone: "neutral" };
-  if (rsi >= 70) return { text: "Subiu rápido, costuma perder força", tone: "down" };
-  if (rsi <= 30) return { text: "Caiu rápido, costuma reagir", tone: "up" };
+  if (rsi >= 70) return { text: "Subiu rápido demais", tone: "warn" };
+  if (rsi <= 30) return { text: "Caiu rápido demais", tone: "warn" };
   return { text: "Sem exagero para nenhum lado", tone: "neutral" };
 }
 
@@ -38,6 +38,7 @@ export function volatility30d(bars: Bar[]): number | null {
   return Math.sqrt(returns.reduce((a, b) => a + (b - mean) ** 2, 0) / returns.length) * 100;
 }
 
+/** `tone` acompanha o preço: "up" subiu, "down" caiu. */
 export interface Signal extends Reading { ticker: string }
 
 /** O que mudou num ativo acompanhado. `null` quando não há nada a dizer, que é
@@ -46,8 +47,8 @@ export function signalOf(ticker: string, bars: Bar[], indicators: AssetIndicator
   if (bars.length < 2) return null;
   const [before, last] = bars.slice(-2);
   const rsi = indicators.rsi.filter((p) => p.rsi != null).at(-1)?.rsi ?? null;
-  if (rsi != null && rsi <= 30) return { ticker, tone: "up", text: `Caiu rápido nas últimas semanas (IFR em ${rsi.toFixed(0)})` };
-  if (rsi != null && rsi >= 70) return { ticker, tone: "down", text: `Subiu rápido nas últimas semanas (IFR em ${rsi.toFixed(0)})` };
+  if (rsi != null && rsi <= 30) return { ticker, tone: "down", text: `Caiu rápido nas últimas semanas (IFR em ${rsi.toFixed(0)})` };
+  if (rsi != null && rsi >= 70) return { ticker, tone: "up", text: `Subiu rápido nas últimas semanas (IFR em ${rsi.toFixed(0)})` };
   const sma50 = indicators.sma.find((s) => s.period === 50)?.points.filter((p) => p.value != null).slice(-2) ?? [];
   if (sma50.length === 2) {
     const [prevAvg, avg] = sma50.map((p) => p.value as number);

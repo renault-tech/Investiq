@@ -84,3 +84,19 @@ export function formatBRLCompact(value: number): string {
 export function formatPct(fraction: number): string {
   return `${(fraction * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }
+
+/** Divisões redondas para o eixo (70, 80, 90 mil), da que fica logo abaixo
+ *  do menor valor à que fica logo acima do maior. */
+export function axisTicks(values: number[], count = 4): number[] {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
+  const rough = (max - min || Math.abs(max) || 1) / count;
+  const base = 10 ** Math.floor(Math.log10(rough));
+  const step = ([1, 2, 2.5, 5, 10].find((m) => m * base >= rough * 0.999) ?? 10) * base;
+  const ticks: number[] = [];
+  const first = Math.floor(min / step);
+  // Um valor só, ou nenhum movimento, ainda precisa de uma faixa para aparecer.
+  for (let i = first; i <= Math.max(Math.ceil(max / step), first + 1); i++) ticks.push(Math.round(i * step * 100) / 100);
+  return ticks;
+}

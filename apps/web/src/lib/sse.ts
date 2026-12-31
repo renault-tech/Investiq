@@ -1,11 +1,12 @@
-import { getAccessToken } from "./api-client";
+import { apiClient, getAccessToken } from "./api-client";
+import { apiErrorMessage } from "./api-error";
 
+const FALLBACK = "O provedor de IA não respondeu. Tente de novo em alguns minutos.";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
 export type AnalyzePayload = {
   messages: { role: "user" | "assistant"; content: string }[];
   system?: string;
-  model?: string;
   portfolio_id?: string;
   previous_analyses?: string[];
 };
@@ -34,19 +35,28 @@ export async function streamAnalysis(
   onDelta: (fullText: string) => void,
   signal?: AbortSignal,
 ): Promise<StreamResult> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_URL}/ai/analyze`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(payload),
-    signal,
-  });
+  const open = () => {
+    const token = getAccessToken();
+    return fetch(`${API_URL}/ai/analyze`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  };
+  let res = await open();
+  if (res.status === 401) {
+    // Este fetch não passa pelo apiClient, que é quem renova a sessão vencida.
+    await apiClient.get("/auth/me");
+    res = await open();
+  }
 
   if (!res.ok || !res.body) {
-    throw new Error("Falha ao iniciar o stream de análise");
+    const data = await res.json().catch(() => null);
+    throw new Error(apiErrorMessage({ response: { data } }, FALLBACK));
   }
 
   const reader = res.body.getReader();
@@ -76,7 +86,7 @@ export async function streamAnalysis(
       provider = evt.provider ?? provider;
       model = evt.model ?? model;
     } else if (evt.type === "error") {
-      throw new Error(evt.message || "Erro no provedor de IA");
+      throw new Error(evt.message || FALLBACK);
     }
   };
 

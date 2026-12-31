@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Download, FileText, LineChart, Plus, Table2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
+import { downloadBlob } from "@/lib/download";
 import { apiErrorMessage } from "@/lib/api-error";
 import { matchesHolder } from "@/lib/holders";
 import { formatBRL } from "@/lib/money";
@@ -117,10 +119,7 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
   async function exportCsv() {
     try {
       const res = await apiClient.get(`/portfolios/${activeId}/export`, { responseType: "blob" });
-      const url = URL.createObjectURL(res.data as Blob);
-      const link = Object.assign(document.createElement("a"), { href: url, download: `${summary?.portfolio_name ?? "carteira"}.csv` });
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(res.data as Blob, `${summary?.portfolio_name ?? "carteira"}.csv`);
     } catch (err) { toast.error(apiErrorMessage(err, "Não foi possível exportar.")); }
   }
 
@@ -217,10 +216,13 @@ export function InvestmentsClient({ initialPortfolios }: { initialPortfolios: Po
                   onAddTransaction={(p) => { setTxPosition(p); setDialog("transaction"); }}
                   onManage={setManaging}
                   toolbar={positions.length > 0 && (
-                    <Menu trigger={<Button size="sm" variant="secondary"><Download size={15} aria-hidden /> Exportar</Button>}>
-                      <MenuItem icon={FileText} onSelect={() => setDialog("report")}>Exportar relatório</MenuItem>
-                      {!consolidated && <MenuItem icon={Table2} onSelect={exportCsv}>Planilha CSV</MenuItem>}
-                    </Menu>
+                    <div className="flex items-center gap-1">
+                      <Link href="/analysis" className="h-8 px-3 rounded-[10px] inline-flex items-center text-[12.5px] font-medium whitespace-nowrap text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-2)]">Análise escrita</Link>
+                      <Menu trigger={<Button size="sm" variant="secondary"><Download size={15} aria-hidden /> Exportar</Button>}>
+                        <MenuItem icon={FileText} onSelect={() => setDialog("report")}>Exportar relatório</MenuItem>
+                        {!consolidated && <MenuItem icon={Table2} onSelect={exportCsv}>Planilha CSV</MenuItem>}
+                      </Menu>
+                    </div>
                   )}
                 />
               </DashboardCard>

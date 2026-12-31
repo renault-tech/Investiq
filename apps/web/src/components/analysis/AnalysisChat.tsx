@@ -1,141 +1,80 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { Send } from "lucide-react";
-import { AnalysisMessage, addMessage } from "@/lib/analysis-api";
-import { AnalysisChatMessage } from "./AnalysisChatMessage";
+import dynamic from "next/dynamic";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { ArrowUp } from "lucide-react";
 import { toast } from "sonner";
+import { Panel } from "@/components/ui/Panel";
+import { addMessage, AnalysisDetail } from "@/lib/analysis-api";
 import { streamAnalysis } from "@/lib/sse";
 
-interface AnalysisChatProps {
-  analysisId: string;
-  messages: AnalysisMessage[];
-  analysisRawText?: string;
-}
+const Prose = dynamic(() => import("./Prose"), { ssr: false });
 
-export function AnalysisChat({ analysisId, messages, analysisRawText }: AnalysisChatProps) {
-  const [inputValue, setInputValue] = useState("");
-  const [optimisticMessages, setOptimisticMessages] = useState<AnalysisMessage[]>([]);
-  const [streamingMessage, setStreamingMessage] = useState<string | null>(null);
-  const [isStreaming, setIsStreaming] = useState(false);
-  
-  const scrollRef = useRef<HTMLDivElement>(null);
+const STARTERS = ["O que mais pesa no risco?", "Quanto está fora do Brasil?", "O que mudou desde a última?"];
+
+const SYSTEM = `Você responde perguntas sobre a análise de carteira abaixo. Escreva em português do Brasil, em poucas frases e linguagem comum. Use só os dados que estão nela. Não diga para comprar, vender, manter ou trocar nenhum ativo.\n\nAnálise:\n`;
+
+/** Perguntas sobre a análise aberta. */
+export function AnalysisChat({ analysis }: { analysis: AnalysisDetail }) {
   const queryClient = useQueryClient();
+  const [text, setText] = useState("");
+  const [pending, setPending] = useState<{ question: string; answer: string } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const messages = [
+    ...analysis.messages,
+    ...(pending ? [{ id: "pergunta", role: "user" as const, content: pending.question }, { id: "resposta", role: "assistant" as const, content: pending.answer }] : []),
+  ];
 
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages, optimisticMessages, streamingMessage]);
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+  }, [analysis.messages.length, pending]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputValue.trim() || isStreaming) return;
-
-    const userContent = inputValue.trim();
-    setInputValue("");
-    setIsStreaming(true);
-
-    const tempUserMsg: AnalysisMessage = {
-      id: "temp-" + Date.now(),
-      role: "user",
-      content: userContent,
-      created_at: new Date().toISOString()
-    };
-    
-    setOptimisticMessages(prev => [...prev, tempUserMsg]);
-    setStreamingMessage("");
-
+  async function ask(question: string) {
+    if (!question || pending) return;
+    setText("");
+    setPending({ question, answer: "" });
     try {
-      // 1. Persiste a mensagem do usuário
-      await addMessage(analysisId, userContent, "user");
-
-      // 2. Abre o stream de resposta com o histórico da conversa
-      const history = [...messages, ...optimisticMessages]
-        .filter((m) => m.role === "user" || m.role === "assistant")
-        .map((m) => ({ role: m.role, content: m.content }));
-
-      const system = analysisRawText
-        ? `Você é um analista financeiro institucional. O usuário está conversando sobre a análise de portfólio abaixo. Responda em português, de forma objetiva.\n\nAnálise:\n${analysisRawText}`
-        : undefined;
-
-      const { text: assistantText } = await streamAnalysis(
-        {
-          messages: [...history, { role: "user", content: userContent }],
-          system,
-        },
-        (fullText) => setStreamingMessage(fullText),
+      const history = analysis.messages.map(({ role, content }) => ({ role, content }));
+      const { text: answer } = await streamAnalysis(
+        { messages: [...history, { role: "user", content: question }], system: SYSTEM + analysis.raw_text },
+        (full) => setPending({ question, answer: full }),
       );
-
-      // 3. Persiste a resposta do assistente
-      await addMessage(analysisId, assistantText, "assistant");
-
-      queryClient.invalidateQueries({ queryKey: ["analysis", analysisId] });
-      setOptimisticMessages([]);
-      setStreamingMessage(null);
-    } catch (error) {
-      toast.error("Falha ao enviar mensagem. Tente novamente.");
-      setOptimisticMessages(prev => prev.filter(m => m.id !== tempUserMsg.id));
-      setStreamingMessage(null);
-    } finally {
-      setIsStreaming(false);
+      // Só guarda a troca completa: uma pergunta sem resposta quebraria a próxima.
+      await addMessage(analysis.id, question, "user");
+      await addMessage(analysis.id, answer, "assistant");
+      await queryClient.invalidateQueries({ queryKey: ["analysis", analysis.id] });
+    } catch (err) {
+      setText(question);
+      toast.error(err instanceof Error ? err.message : "Não foi possível responder. Tente de novo.");
     }
-  };
-
-  const allMessages = [...messages, ...optimisticMessages];
+    setPending(null);
+  }
 
   return (
-    <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl flex flex-col mt-6 shadow-sm overflow-hidden">
-      <div className="p-4 border-b border-[var(--border)] bg-slate-50 dark:bg-slate-900/50">
-        <h3 className="font-semibold text-sm text-[var(--text-primary)]">Chat sobre a Análise</h3>
-      </div>
-      
-      <div 
-        ref={scrollRef}
-        className="flex-1 p-4 max-h-80 overflow-y-auto"
-      >
-        {allMessages.length === 0 && !streamingMessage && (
-          <p className="text-center text-[var(--text-muted)] text-sm py-8">
-            Faça perguntas sobre a análise acima.
-          </p>
-        )}
-        
-        {allMessages.map(msg => (
-          <AnalysisChatMessage key={msg.id} message={msg} />
-        ))}
-        
-        {streamingMessage !== null && (
-          <AnalysisChatMessage 
-            message={{
-              id: "streaming",
-              role: "assistant",
-              content: streamingMessage,
-              created_at: new Date().toISOString()
-            }} 
-          />
-        )}
-      </div>
-
-      <div className="p-4 border-t border-[var(--border)]">
-        <form onSubmit={handleSubmit} className="relative flex items-center">
-          <input
-            type="text"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            disabled={isStreaming}
-            placeholder="Digite sua dúvida..."
-            className="w-full pl-4 pr-12 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--navy)] disabled:opacity-50 disabled:cursor-not-allowed text-sm"
-          />
-          <button
-            type="submit"
-            disabled={!inputValue.trim() || isStreaming}
-            className="absolute right-2 p-1.5 text-[var(--navy)] dark:text-[var(--accent)] hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            <Send size={18} />
-          </button>
-        </form>
-      </div>
-    </div>
+    <Panel title="Pergunte sobre a carteira">
+      {messages.length > 0 ? (
+        <div ref={listRef} role="log" className="max-h-[420px] overflow-y-auto [scrollbar-width:thin] flex flex-col gap-3 -mr-2 pr-2">
+          {messages.map((m) => m.role === "user" ? (
+            <p key={m.id} className="self-end max-w-[88%] rounded-[14px] rounded-br-[5px] bg-[var(--surface-3)] px-3.5 py-2 text-[14px] leading-relaxed">{m.content}</p>
+          ) : m.content ? (
+            <Prose key={m.id} className="!text-[14px]">{m.content}</Prose>
+          ) : (
+            <p key={m.id} className="text-[13.5px] text-[var(--text-muted)]">Escrevendo…</p>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {STARTERS.map((q) => (
+            <button key={q} type="button" onClick={() => ask(q)} className="min-h-9 px-3 rounded-[10px] border border-[var(--border)] text-left text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]">{q}</button>
+          ))}
+        </div>
+      )}
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); ask(text.trim()); }} className="relative mt-4">
+        <input value={text} onChange={(e) => setText(e.target.value)} disabled={!!pending} maxLength={2000} aria-label="Sua pergunta" placeholder="Escreva sua pergunta" className="field pr-12" />
+        <button type="submit" disabled={!text.trim() || !!pending} aria-label="Enviar pergunta" className="absolute right-1 inset-y-1 w-9 rounded-[8px] flex items-center justify-center bg-[var(--accent)] text-[var(--on-accent)] disabled:bg-transparent disabled:text-[var(--text-muted)]"><ArrowUp size={17} /></button>
+      </form>
+    </Panel>
   );
 }

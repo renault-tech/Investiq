@@ -190,7 +190,7 @@ def _findings(
         findings.append({
             "kind": "uncategorized",
             "title": f"{len(uncategorized)} lançamento(s) sem categoria",
-            "description": "Categorize antes de confirmar — sem categoria, o gasto não entra nos relatórios por categoria.",
+            "description": "Categorize antes de confirmar. Sem categoria, o gasto não entra nos relatórios por categoria.",
             "amount": sum((i.amount for i in uncategorized), Decimal("0")),
         })
 

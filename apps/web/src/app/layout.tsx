@@ -8,10 +8,12 @@ const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
 });
 
-
 export const metadata: Metadata = {
-  title: "InvestIQ",
-  description: "Plataforma profissional de gestão de investimentos",
+  metadataBase: new URL(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000"),
+  title: { default: "InvestIQ: contas, cartões e investimentos", template: "%s · InvestIQ" },
+  description: "Saldo das contas, fatura dos cartões, contas a vencer e carteira de investimentos na mesma tela, em reais.",
+  openGraph: { type: "website", locale: "pt_BR", siteName: "InvestIQ", images: ["/telas/visao-geral-claro.webp"] },
+  icons: { icon: "/icons/icon.svg", apple: "/icons/apple-touch-icon.png" },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -40,9 +42,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
-      <head>
-        <link rel="apple-touch-icon" href="/icons/icon.svg" />
-      </head>
       <body
         className={`${instrumentSans.variable} font-sans antialiased`}
       >

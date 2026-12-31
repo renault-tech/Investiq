@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, Response
 
 from src.shared import clock
+from src.shared.exceptions import ValidationError
 from src.database import get_db
 from src.auth.dependencies import get_current_user
 from src.auth.models import User
@@ -22,7 +23,10 @@ def _parse_ids(raw: Optional[str]) -> Optional[list[uuid.UUID]]:
     """IDs separados por vírgula. Vazio = todas, consolidado."""
     if not raw:
         return None
-    return [uuid.UUID(part) for part in (p.strip() for p in raw.split(",")) if part]
+    try:
+        return [uuid.UUID(part) for part in (p.strip() for p in raw.split(",")) if part]
+    except ValueError:
+        raise ValidationError("Conta ou carteira inválida.") from None
 
 
 @router.get("/monthly")

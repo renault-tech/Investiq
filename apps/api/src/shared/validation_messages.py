@@ -48,7 +48,7 @@ def translate_pydantic_error(error: dict[str, Any]) -> str:
     if error_type == "missing":
         return f"{label} é obrigatório."
     if error_type == "value_error" and "valid email address" in msg:
-        return f"{label} inválido — informe um e-mail real."
+        return f"{label} inválido. Informe um e-mail real."
     if error_type in ("string_too_short", "list_too_short"):
         min_len = ctx.get("min_length")
         return f"{label} muito curto (mínimo {min_len} caracteres)." if min_len else f"{label} muito curto."

@@ -118,7 +118,7 @@ async def process_invoice_upload(
         )
     )
     if existing.scalar_one_or_none():
-        raise ConflictError("Já existe fatura para este cartão neste mês — exclua-a antes de reenviar")
+        raise ConflictError("Já existe fatura para este cartão neste mês. Exclua-a antes de reenviar")
 
     invoice = CardInvoice(
         user_id=user_id,
@@ -287,7 +287,7 @@ async def update_invoice_item(
 ) -> InvoiceItem:
     invoice = await get_invoice(invoice_id, user_id, db, with_items=False)
     if invoice.status == "confirmed":
-        raise ConflictError("Fatura já confirmada — itens não podem ser editados")
+        raise ConflictError("Fatura já confirmada: os itens não podem ser editados")
     result = await db.execute(
         select(InvoiceItem).where(
             InvoiceItem.id == item_id,

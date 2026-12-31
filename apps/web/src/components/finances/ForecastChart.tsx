@@ -2,7 +2,7 @@
 
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ForecastMonth } from "@/lib/forecast-api";
-import { formatBRLCompact } from "@/components/charts/chartTheme";
+import { axisTicks, formatBRLCompact } from "@/components/charts/chartTheme";
 import { useMask } from "@/hooks/useMask";
 import { monthLabel } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
@@ -25,6 +25,7 @@ export function ForecastChart({ months, negativeFrom }: { months: ForecastMonth[
   }));
   const hasNegative = data.some((d) => d.balance < 0);
   const color = hasNegative ? "var(--danger)" : "var(--accent)";
+  const ticks = axisTicks([0, ...data.map((d) => d.balance)]);
   const step = data.length > 8 ? 2 : 1;
 
   return (
@@ -34,7 +35,7 @@ export function ForecastChart({ months, negativeFrom }: { months: ForecastMonth[
           <AreaChart data={data} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="var(--grid-line)" vertical={false} />
             <XAxis dataKey="month" tick={false} tickLine={false} axisLine={{ stroke: "var(--border)" }} height={1} scale="band" />
-            <YAxis tickFormatter={(v: number) => mask(nb(formatBRLCompact(v)))} tick={TICK} tickLine={false} axisLine={false} width={74} tickCount={5} domain={[(min: number) => (min < 0 ? min * 1.1 : 0), "auto"]} />
+            <YAxis tickFormatter={(v: number) => mask(nb(formatBRLCompact(v)))} tick={TICK} tickLine={false} axisLine={false} width={74} domain={[ticks[0], ticks[ticks.length - 1]]} ticks={ticks} />
             {hasNegative && <ReferenceLine y={0} stroke="var(--border-strong)" />}
             {negativeFrom && <ReferenceLine x={negativeFrom} stroke="var(--danger)" strokeDasharray="4 3" />}
             <Tooltip
