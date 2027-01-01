@@ -7,7 +7,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
 
 from decimal import Decimal
 
-from src.portfolio.calculations import calculate_portfolio_summary, calculate_rebalance_suggestion
+import pytest
+
+from src.portfolio.calculations import (
+    calculate_portfolio_summary,
+    calculate_rebalance_suggestion,
+    calculate_transaction_total,
+)
 
 
 def test_portfolio_summary_does_not_double_convert_foreign_currency():
@@ -61,3 +67,14 @@ def test_rebalance_suggestion_does_not_double_convert_foreign_currency():
     # -> 3240 / 324 = 10 units to buy.
     assert result[0]["action"] == "buy"
     assert result[0]["delta_units"] == Decimal("10.00")
+
+
+@pytest.mark.parametrize("kind, expected", [("buy", "1005.00"), ("sell", "995.00"), ("dividend", "995.00"), ("bonus", "1005.00")])
+def test_transaction_total_takes_fees_from_what_is_received(kind, expected):
+    total = calculate_transaction_total(kind, Decimal("100"), Decimal("10"), Decimal("5"))
+    assert total == Decimal(expected)
+
+
+def test_transaction_total_converts_the_net_value():
+    total = calculate_transaction_total("sell", Decimal("10"), Decimal("100"), Decimal("2"), Decimal("5"))
+    assert total == Decimal("4990.00")

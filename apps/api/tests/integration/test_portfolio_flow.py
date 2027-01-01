@@ -569,3 +569,35 @@ async def test_batch_transactions_returns_only_own_and_filters_by_position(clien
 
     resp = await client.get("/portfolios/transactions?position_ids=nope", headers=owner["headers"])
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_fees_are_added_to_purchases_and_taken_from_sales_and_dividends(client, db_session):
+    session = await register_and_login(client)
+    headers = session["headers"]
+    portfolio_id, position_id = await _create_portfolio_with_position(client, headers, ticker="PETR4")
+
+    async def post(kind, quantity, price, fees, day):
+        res = await client.post(
+            "/portfolios/transactions",
+            json={
+                "position_id": position_id, "transaction_type": kind, "quantity": quantity,
+                "unit_price": price, "fees": fees, "transaction_date": f"2026-0{day}-01T12:00:00Z",
+            },
+            headers=headers,
+        )
+        assert res.status_code == 201, res.text
+        return res.json()
+
+    buy = await post("buy", 100, 10, 5, 2)
+    sell = await post("sell", 40, 15, 4, 3)
+    dividend = await post("dividend", 60, 1, 9, 4)
+    assert Decimal(buy["total_amount"]) == Decimal("1005")
+    assert Decimal(sell["total_amount"]) == Decimal("596")
+    assert Decimal(dividend["total_amount"]) == Decimal("51")
+
+    edited = await client.patch(
+        f"/portfolios/transactions/{sell['id']}", json={"fees": 10}, headers=headers,
+    )
+    assert edited.status_code == 200, edited.text
+    assert Decimal(edited.json()["total_amount"]) == Decimal("590")

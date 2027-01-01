@@ -11,6 +11,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Iterable
 
+from src.portfolio.calculations import calculate_transaction_total
+
 _ZERO = Decimal("0")
 
 
@@ -39,7 +41,7 @@ def adjusted_trades(transactions: Iterable) -> list[Trade]:
             held += t.quantity if kind == "buy" else -t.quantity
             total = getattr(t, "total_amount", None)
             if total is None:
-                total = (t.quantity * t.unit_price + t.fees) * t.fx_rate
+                total = calculate_transaction_total(kind, t.quantity, t.unit_price, t.fees, t.fx_rate)
             trades.append(Trade(kind, t.quantity, t.unit_price, t.fees, t.fx_rate, total, t.transaction_date))
         elif kind in ("split", "bonus") and held > _ZERO:
             factor = (held + t.quantity) / held

@@ -50,7 +50,7 @@ export function NewTransactionModal({ positions, defaultPositionId, onClose }: {
   const unit = byValue ? 1 : type === "split" ? 0 : type === "bonus" ? parseBRNumberOr(price, 0) : parseBRNumber(price);
   const oversold = type === "sell" && !!position && !!qty && qty > position.quantity;
   const ready = !!position && !!qty && qty > 0 && unit !== null && (received || unit > 0) && (!received || position.quantity > 0) && !!date && !oversold;
-  const total = !byValue && !received && qty && unit ? qty * unit + (type === "sell" ? -1 : 1) * parseBRNumberOr(fees, 0) : null;
+  const total = !byValue && !received && qty && unit ? qty * unit + (type === "sell" || type === "dividend" ? -1 : 1) * parseBRNumberOr(fees, 0) : null;
 
   const save = useMutation({
     mutationFn: () => createTransaction({

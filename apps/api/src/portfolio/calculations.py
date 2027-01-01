@@ -186,18 +186,20 @@ def calculate_portfolio_summary(positions: list[dict]) -> dict:
 
 
 def calculate_transaction_total(
+    transaction_type: str,
     quantity: Decimal,
     unit_price: Decimal,
     fees: Decimal,
     fx_rate: Optional[Decimal] = None,
 ) -> Decimal:
-    """Calculate total transaction amount in base currency (BRL).
+    """Quanto saiu (compra) ou entrou (venda e provento), em reais.
 
-    total_amount = (quantity * unit_price + fees) * fx_rate
+    A taxa encarece a compra e diminui o que se recebe na venda e no provento.
     """
     _fx = fx_rate if fx_rate is not None else _ONE
-    gross = add(multiply(quantity, unit_price), fees)
-    return round_financial(multiply(gross, _fx))
+    gross = multiply(quantity, unit_price)
+    net = subtract(gross, fees) if transaction_type in ("sell", "dividend") else add(gross, fees)
+    return round_financial(multiply(net, _fx))
 
 
 # ---------------------------------------------------------------------------

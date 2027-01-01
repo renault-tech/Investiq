@@ -1191,7 +1191,7 @@ async def record_transaction(
     if transaction_type == "sell" and quantity > position.quantity:
         raise ValidationError("A venda é maior que a quantidade que você tem.")
 
-    total_amount = calculate_transaction_total(quantity, unit_price, fees, fx_rate)
+    total_amount = calculate_transaction_total(transaction_type, quantity, unit_price, fees, fx_rate)
     txn = InvestmentTransaction(
         position_id=position_id,
         user_id=user_id,
@@ -1340,7 +1340,9 @@ async def update_transaction(
 
     for field, value in updates.items():
         setattr(txn, field, value)
-    txn.total_amount = calculate_transaction_total(txn.quantity, txn.unit_price, txn.fees, txn.fx_rate)
+    txn.total_amount = calculate_transaction_total(
+        txn.transaction_type, txn.quantity, txn.unit_price, txn.fees, txn.fx_rate
+    )
 
     position = await _get_owned_position(txn.position_id, user_id, db)
     siblings_result = await db.execute(
@@ -1559,7 +1561,7 @@ async def repair_portfolio_fx(portfolio_id: uuid.UUID, user_id: uuid.UUID, db: A
                 continue
             txn.fx_rate = rate
             txn.total_amount = calculate_transaction_total(
-                txn.quantity, txn.unit_price, txn.fees, rate
+                txn.transaction_type, txn.quantity, txn.unit_price, txn.fees, rate
             )
             repaired += 1
             changed = True
